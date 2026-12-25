@@ -74,6 +74,7 @@ dialog{box-shadow:0 24px 60px rgba(80,40,45,.3)}
 <div class="row between"><div class="mute" id="stats">Đang tải dữ liệu…</div><span class="row"><button id="price" disabled>Bảng giá</button><button id="xls" disabled>Xuất Excel</button><button class="primary" id="add" disabled>Thêm khách hàng</button></span></div>
 <input id="q" placeholder="Nhập mã 3 số, tên hoặc số điện thoại" aria-label="Tìm khách hàng">
 <select id="flt" aria-label="Lọc khách" style="margin-bottom:10px"><option value="">Tất cả khách</option><option>Đang điều trị</option><option>Đã hết liệu trình</option><option>Chưa có gói</option><option>Khách lẻ</option><option>Khách gói</option><option>Khách thẻ</option><option>Thẻ sắp hết</option><option>Khách còn nợ</option></select>
+<span class="row" style="display:inline-flex;margin:0 0 10px 8px"><button id="bk" disabled>Sao lưu dữ liệu</button><label class="up">Khôi phục dữ liệu<input type="file" id="rs" accept=".json"></label></span>
 <div id="msg" role="status"></div>
 <div class="layout"><div id="list"></div><div class="panel" id="detail">Chọn một khách để xem hồ sơ.</div></div>
 </main>
@@ -135,6 +136,7 @@ $('price').onclick=()=>ask('Bảng giá (mỗi dòng: Tên | giá thường | gi
 });
 function render(){
   $('price').disabled=$('add').disabled;
+  $('bk').disabled=$('add').disabled||!all.length;
   $('xls').disabled=$('add').disabled||!all.length;
   const ps=all.flatMap(packs);
   $('stats').textContent=`${all.length} khách, ${ps.filter(p=>p.log.length<p.total).length} gói đang làm, ${all.filter(c=>state(c)==='Đã hết liệu trình').length} khách đã hết liệu trình, còn phải thu ${vnd(ps.reduce((s,p)=>s+debt(p),0))}`;
@@ -325,6 +327,74 @@ $('xls').onclick=async()=>{
       const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click();
     }
   }catch(e){if(e?.code!=='declined')$('msg').textContent='Chưa xuất được file Excel. Hãy thử lại.'}
+};
+
+const photoIds=()=>all.flatMap(c=>packs(c).flatMap(p=>(p.photos||[]).map(x=>x.id)));
+const toURL=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b)});
+async function photoData(id){
+  const u=db&&db.doc?'/_blob/'+id:src(id);
+  try{const r=await fetch(u);if(!r.ok)throw 0;return await toURL(await r.blob())}
+  catch{const img=new Image();img.src=u;await img.decode();const cv=document.createElement('canvas');cv.width=img.naturalWidth;cv.height=img.naturalHeight;cv.getContext('2d').drawImage(img,0,0);return cv.toDataURL('image/jpeg',.9)}
+}
+$('bk').onclick=async()=>{
+  if(busy)return;busy=true;
+  try{
+    const parts=[JSON.stringify({app:'delim',services,customers:all})+'\n'],ids=photoIds();
+    let n=0,lost=0;
+    for(const id of ids){
+      $('msg').textContent=`Đang gom ảnh ${++n}/${ids.length}…`;
+      try{parts.push(new Blob([JSON.stringify({id,data:await photoData(id)})+'\n']))}catch{lost++}
+    }
+    const data=new Blob(parts),filename='delim-skin-sao-luu-'+today().replace(/\//g,'-')+'.json';
+    if(window.claude){
+      const d=await window.claude.use('downloads');if(!d)throw 0;
+      await d.save({filename,data});
+    }else{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click()}
+    $('msg').textContent=`Đã tạo file sao lưu: ${all.length} khách, ${ids.length-lost} ảnh${lost?`. Thiếu ${lost} ảnh không đọc được`:''}.`;
+  }catch(e){$('msg').textContent=e?.code==='declined'?'Đã huỷ sao lưu.':'Chưa tạo được file sao lưu. Hãy thử lại.'}
+  busy=false;
+};
+async function lines(file,each){
+  const r=file.stream().pipeThrough(new TextDecoderStream()).getReader();let buf=[];
+  for(;;){
+    const{value,done}=await r.read();if(done)break;
+    const bits=value.split('\n');
+    while(bits.length>1){buf.push(bits.shift());const l=buf.join('');buf=[];if(l)await each(JSON.parse(l))}
+    buf.push(bits[0]);
+  }
+  const last=buf.join('');if(last)await each(JSON.parse(last));
+}
+async function restore(file){
+  busy=true;
+  try{
+    let head,n=0;const have=new Set(photoIds()),map={};
+    await lines(file,async o=>{
+      if(!head){if(o.app!=='delim')throw 0;head=o;return}
+      $('msg').textContent=`Đang khôi phục ảnh ${++n}…`;
+      if(have.has(o.id))return;
+      if(!assets)throw 0;
+      const[meta,b64]=o.data.split(',');
+      const blob=new Blob([Uint8Array.from(atob(b64),c=>c.charCodeAt(0))],{type:meta.slice(5).split(';')[0]});
+      map[o.id]=(await assets.upload(blob)).id;
+    });
+    let ok=0;
+    for(const c of head.customers){
+      const list=packs(c).map(p=>({...p,photos:(p.photos||[]).filter(x=>map[x.id]||have.has(x.id)).map(x=>({...x,id:map[x.id]||x.id}))}));
+      if(await save({...c,packs:list})===false)break;
+      ok++;
+    }
+    if(head.services?.length){
+      if(db&&db.doc)await db.doc('settings/services').set({list:head.services});else localStorage.setItem('spa-sv',JSON.stringify(head.services));
+      services=head.services;
+    }
+    render();$('msg').textContent=`Đã khôi phục ${ok}/${head.customers.length} khách.`;
+  }catch{$('msg').textContent='Chưa khôi phục xong. Kiểm tra đúng file sao lưu và bộ nhớ còn trống rồi thử lại.'}
+  busy=false;
+}
+$('rs').onchange=e=>{
+  const file=e.target.files[0];e.target.value='';
+  if(!file||busy||$('add').disabled)return;
+  ask('Khôi phục từ file? Hồ sơ trùng và bảng giá sẽ được thay bằng bản trong file. Bấm Lưu để tiếp tục.',[],{},()=>restore(file));
 };
 
 const fail=()=>$('msg').textContent='Chưa lưu được. Kiểm tra mạng hoặc quyền chỉnh sửa rồi thử lại.';
