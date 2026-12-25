@@ -115,10 +115,22 @@ function render(){
 const photos=p=>[...(p.photos||[])].sort((a,b)=>a.s-b.s);
 const when=x=>(x.s?'Buổi '+x.s:'Trước liệu trình')+' · '+x.date;
 let assets=null;
+const urls={};
+const src=id=>urls[id]||'';
+async function localPhotos(){
+  const idb=await new Promise((ok,no)=>{const r=indexedDB.open('delim-photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onsuccess=()=>ok(r.result);r.onerror=no});
+  const run=(mode,fn)=>new Promise((ok,no)=>{const t=idb.transaction('p',mode),r=fn(t.objectStore('p'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=no});
+  await new Promise((ok,no)=>{const r=idb.transaction('p').objectStore('p').openCursor();r.onsuccess=()=>{const c=r.result;if(!c)return ok();urls[c.key]=URL.createObjectURL(c.value);c.continue()};r.onerror=no});
+  assets={
+    upload:async blob=>{const id='a'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);await run('readwrite',o=>o.put(blob,id));urls[id]=URL.createObjectURL(blob);return{id}},
+    delete:async id=>{await run('readwrite',o=>o.delete(id));delete urls[id]}
+  };
+  db=true;render();
+}
 function photoBlock(p,i){
   if(!db)return '';
   const list=photos(p),cur=p.log.length;
-  return `<b>Ảnh theo dõi</b><div class="ph">${list.map(x=>`<figure><img src="/_blob/${esc(x.id)}" alt="${esc(when(x))}" loading="lazy" data-a="view">${esc(when(x))}${assets?`<br><button data-a="delph" data-i="${i}" data-ph="${esc(x.id)}">${armed===x.id?'Xoá thật?':'Xoá'}</button>`:''}</figure>`).join('')||'<span class="mute">Chưa có ảnh.</span>'}</div>
+  return `<b>Ảnh theo dõi</b><div class="ph">${list.map(x=>`<figure><img src="${esc(src(x.id))}" alt="${esc(when(x))}" loading="lazy" data-a="view">${esc(when(x))}${assets?`<br><button data-a="delph" data-i="${i}" data-ph="${esc(x.id)}">${armed===x.id?'Xoá thật?':'Xoá'}</button>`:''}</figure>`).join('')||'<span class="mute">Chưa có ảnh.</span>'}</div>
   <div class="row">${assets?`<select id="s${i}" aria-label="Ảnh thuộc buổi">${Array.from({length:p.total+1},(_,n)=>`<option value="${n}" ${n===cur?'selected':''}>${n?'Buổi '+n:'Trước liệu trình'}</option>`).join('')}</select><label class="up">Tải ảnh lên<input type="file" accept="image/*" multiple data-i="${i}"></label>`:''}${list.length>1?`<button data-a="cmp" data-i="${i}">So sánh trước / sau</button>`:''}</div>`;
 }
 async function shrink(file){
@@ -149,7 +161,7 @@ function compare(p){
   const list=photos(p);
   for(const[sid,iid,at]of[['sa','ia',0],['sb','ib',list.length-1]]){
     $(sid).innerHTML=list.map((x,n)=>`<option value="${esc(x.id)}" ${n===at?'selected':''}>${esc(when(x))}</option>`).join('');
-    $(sid).onchange=()=>$(iid).src='/_blob/'+$(sid).value;
+    $(sid).onchange=()=>$(iid).src=src($(sid).value);
     $(sid).onchange();
   }
   $('cmp').showModal();
@@ -263,10 +275,11 @@ function local(){
   let ok=true;
   try{all=JSON.parse(localStorage.getItem('spa')||'[]')}catch{ok=false}
   const keep=()=>{try{localStorage.setItem('spa',JSON.stringify(all))}catch{fail()}};
-  save=async c=>{put(c);keep()};
-  remove=async id=>{all=all.filter(x=>x.id!==id);sel=null;keep();render()};
+  save=async c=>{const old=all.find(x=>x.id===c.id);put(c);try{localStorage.setItem('spa',JSON.stringify(all));return true}catch{if(old)put(old);fail();return false}};
+  remove=async id=>{all=all.filter(x=>x.id!==id);sel=null;keep();render();return true};
   $('msg').textContent=ok?'Dữ liệu đang chỉ lưu trên trình duyệt của máy này.':'Không đọc được bộ nhớ trình duyệt.';
   $('add').disabled=false;render();
+  localPhotos().catch(()=>{$('msg').textContent='Trình duyệt này không cho lưu ảnh. Hãy thử Chrome, không dùng chế độ ẩn danh.'});
 }
 (async()=>{
   try{db=window.claude?await window.claude.use('db'):null}catch{db=null}
