@@ -113,6 +113,13 @@ h1 img{max-width:280px}
 @media(max-width:640px){.cal .ev em{display:none}.cal .ev{font-size:10px;padding:0 1px}}
 .tag.new{background:#fbf0d6;color:#7a5a12}.care{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}.care label{margin:0}.care label input{display:inline;width:22px;height:22px;vertical-align:middle}.care.ok{opacity:.65}
 @media(max-width:760px){.side button{padding:8px 4px}}
+.kpi{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:10px}.kpi div{border:1px solid var(--line);border-radius:14px;padding:12px;background:#fff}.kpi b{display:block;font-size:23px}.kpi small{color:var(--mute)}.kpi .main{background:var(--main);color:var(--on);border:0}.kpi .main small{color:var(--on)}
+.chart{display:flex;align-items:flex-end;gap:2px;height:190px;border-bottom:1px solid var(--line)}
+.chart button{flex:1;min-width:0;height:100%;padding:0;border:0;border-radius:0;background:none;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:10px}
+.chart i{width:72%;max-width:34px;border-radius:4px 4px 0 0;background:#d9aeb2}.chart .cur i,.chart button:hover i{background:var(--main)}.chart .cur span{font-weight:700;color:var(--main)}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.box{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.tbl{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:500}td:last-child,th:last-child{text-align:right;white-space:nowrap}tr.voided td{color:var(--mute);text-decoration:line-through}
+@media(max-width:640px){.kpi,.split{grid-template-columns:1fr}.chart{gap:0}.chart span{font-size:8px}}
 @media print{.side{display:none!important}}
 @media print{body::before,main,dialog:not(#slipdlg),#slipdlg p{display:none!important}#slipdlg{box-shadow:none;margin:0 auto;position:static}#slipdlg::backdrop{background:none}}
 </style>
@@ -200,11 +207,31 @@ function remind(){
   $('today').innerHTML=(all.length&&Date.now()-last>7*864e5?'<p class="danger">Đã hơn 7 ngày hoặc chưa từng sao lưu trên máy này. Hãy bấm “Sao lưu dữ liệu”.</p>':'')+(due.length?'<b>Lịch hẹn hôm nay và ngày mai</b><p class="row">'+due.map(c=>`<button data-id="${esc(c.id)}">${c.next.d===a?'Hôm nay':'Mai'} ${esc(c.next.t)} · ${esc(c.name)}</button>`).join('')+'</p>':'');
 }
 $('today').onclick=e=>{const b=e.target.closest('[data-id]');if(b){sel=b.dataset.id;armed=null;render();$('detail').scrollIntoView()}};
+let rvMonth,rvDay='',rvMode='d';
 $('rev').onclick=()=>{
-  const rows=all.flatMap(c=>[...(c.pays||[]),...(c.tops||[]),...(c.visits||[]).filter(v=>!v.card).map(v=>({date:v.date,amt:v.price}))]);
-  const table=(title,key,max)=>{const m={};for(const r of rows){const d=day(r.date);if(d){const k=iso(d).slice(0,key);m[k]=(m[k]||0)+r.amt}}
-    return `<h3>${title}</h3>`+(Object.keys(m).sort().reverse().slice(0,max).map(k=>`<div class="row between"><span>${nice(k)}</span><b>${vnd(m[k])}</b></div>`).join('')||'<p class="mute">Chưa có khoản thu.</p>')};
-  $('rpb').innerHTML=table('Theo ngày',10,14)+table('Theo tháng',7,12)+'<h3>Sổ thu (50 dòng gần nhất)</h3>'+all.flatMap(c=>receipts(c).map(r=>({...r,name:c.name}))).sort((a,b)=>(day(b.date)||0)-(day(a.date)||0)).slice(0,50).map(r=>`<div class="row between"><span>${esc(r.date)} · ${esc(r.name)} · ${esc(r.what)}</span><b>${vnd(r.amt)}</b></div>`).join('');
+  const now=iso(new Date()),m=rvMonth||now.slice(0,7),[y,mm]=m.split('-').map(Number);
+  const rows=all.flatMap(c=>receipts(c).map(r=>({...r,name:c.name,k0:r.k[0],d:day(r.date)?iso(day(r.date)):''}))).filter(r=>r.d);
+  const sum=l=>l.reduce((t,r)=>t+r.amt,0),of=p=>rows.filter(r=>r.d.startsWith(p)),prev=iso(new Date(y,mm-2,1)).slice(0,7);
+  const cur=sum(of(m)),old=sum(of(prev)),diff=old>0?Math.round((cur-old)/old*100):null;
+  const short=n=>Math.abs(n)>=1e6?(n/1e6).toLocaleString('vi-VN',{maximumFractionDigits:1})+'tr':Math.abs(n)>=1e3?Math.round(n/1e3)+'k':String(n);
+  const bars=rvMode==='d'?Array.from({length:new Date(y,mm,0).getDate()},(_,i)=>({k:m+'-'+String(i+1).padStart(2,'0'),t:i+1})):Array.from({length:12},(_,i)=>({k:y+'-'+String(i+1).padStart(2,'0'),t:'T'+(i+1)}));
+  bars.forEach(b=>b.v=sum(of(b.k)));
+  const max=Math.max(1,...bars.map(b=>b.v)),sel=rvDay&&rvDay.startsWith(m)?rvDay:'',list=of(sel||m).sort((a,b)=>b.d.localeCompare(a.d));
+  const group=(title,pairs)=>`<div class="box"><b>${title}</b>${pairs.map(([n,v])=>`<div class="row between"><span>${n}</span><span>${vnd(v)}</span></div>`).join('')}</div>`;
+  const pick=f=>sum(list.filter(f));
+  $('rpb').innerHTML=`<div class="kpi"><div class="main">Hôm nay<b>${vnd(sum(of(now)))}</b><small>${nice(now)}</small></div><div>Tháng ${mm}/${y}<b>${vnd(cur)}</b><small>${diff===null?'Tháng trước chưa có thu':(diff>=0?'▲ ':'▼ ')+Math.abs(diff)+'% so với tháng trước'}</small></div><div>Năm ${y}<b>${vnd(sum(of(String(y))))}</b><small>${of(m).filter(r=>r.amt>0&&!r.void).length} phiếu trong tháng</small></div></div>
+  <p class="row between"><span class="row"><button data-m="d" class="${rvMode==='d'?'primary':''}">Theo ngày</button><button data-m="m" class="${rvMode==='m'?'primary':''}">Theo tháng</button></span><input type="month" id="rm" value="${m}" aria-label="Chọn tháng"></p>
+  <div class="chart">${bars.map(b=>`<button data-k="${b.k}" class="${b.k===sel||(rvMode==='m'&&b.k===m)?'cur':''}" title="${nice(b.k)}: ${vnd(b.v)}" aria-label="${nice(b.k)}: ${vnd(b.v)}"><small>${rvMode==='m'&&b.v?short(b.v):''}</small><i style="height:${Math.max(0,b.v)/max*140}px"></i><span>${b.t}</span></button>`).join('')}</div>
+  <p class="mute">Cột cao nhất: ${vnd(Math.max(0,...bars.map(b=>b.v)))}. Bấm vào cột để xem chi tiết.</p>
+  <h3>${sel?'Ngày '+nice(sel):'Tháng '+mm+'/'+y}: ${vnd(sum(list))}</h3>${sel?'<button data-m="all">Xem cả tháng</button>':''}
+  <div class="split">${group('Nguồn thu',[['Gói điều trị',pick(r=>r.k0==='p')],['Nạp thẻ',pick(r=>r.k0==='t')],['Buổi lẻ',pick(r=>r.k0==='v')]])}${group('Hình thức',[['Tiền mặt',pick(r=>r.how==='Tiền mặt')],['Chuyển khoản',pick(r=>r.how==='Chuyển khoản')],['Chưa ghi',pick(r=>!['Tiền mặt','Chuyển khoản'].includes(r.how))]])}</div>
+  <div class="tbl"><table><tr><th>Ngày</th><th>Khách</th><th>Nội dung</th><th>Số tiền</th></tr>${list.map(r=>`<tr class="${r.void?'voided':''}"><td>${nice(r.d).slice(0,5)}</td><td>${esc(r.name)}</td><td>${esc(r.what)}${r.void?' (đã huỷ)':''}</td><td>${vnd(r.amt)}</td></tr>`).join('')||'<tr><td colspan="4">Chưa có khoản thu.</td></tr>'}</table></div>`;
+  $('rm').onchange=e=>{if(e.target.value){rvMonth=e.target.value;rvDay='';$('rev').onclick()}};
+};
+$('rpb').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;const{m,k}=b.dataset;
+  if(m==='all')rvDay='';else if(m){rvMode=m;rvDay=''}else if(rvMode==='m'){rvMonth=k;rvMode='d';rvDay=''}else{rvMonth=k.slice(0,7);rvDay=k}
+  $('rev').onclick();
 };
 
 const uid=()=>'PT'+Date.now().toString(36).toUpperCase();
@@ -724,7 +751,7 @@ async function load(){
     for(let i=0;i<need.length;i+=200){for(const x of must(await sb.storage.from('photos').createSignedUrls(need.slice(i,i+200),86400)))if(x.signedUrl)urls[x.path]=x.signedUrl}
     const sv=set.find(x=>x.id==='services')?.data.list||[],info=set.find(x=>x.id==='spa')?.data||{};
     const changed=need.length||$('add').disabled||JSON.stringify([next,sv,bk,hx,cr])!==JSON.stringify([all,services,bookings,cancels,[...cared].sort()]);
-    all=next;services=sv;spa=info;bookings=bk;cancels=hx;cared=cr;$('add').disabled=false;if(changed){render();if(!ap.closest('section').hidden)appts();if(!cp.closest('section').hidden)care()}
+    all=next;services=sv;spa=info;bookings=bk;cancels=hx;cared=cr;$('add').disabled=false;if(changed){render();if(!ap.closest('section').hidden)appts();if(!cp.closest('section').hidden)care();if($('rpb')&&!$('rpb').closest('section').hidden)$('rev').onclick()}
     badge();
   }catch{$('msg').textContent='Không tải được dữ liệu. Kiểm tra mạng và quyền nhân viên.'}
 }
