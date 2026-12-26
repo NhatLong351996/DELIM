@@ -97,6 +97,14 @@ h1 img{max-width:280px}
 .money div{background:none;border-left:2px solid var(--line);border-radius:0;padding:2px 10px}
 .more{position:relative}.more>summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:999px;padding:9px 16px}.more>summary::-webkit-details-marker{display:none}.more[open]{display:flex;gap:8px;flex-wrap:wrap}
 .hist summary{cursor:pointer;color:var(--main);margin-bottom:8px}
+.top{display:flex;gap:16px;align-items:center;margin:10px 0}
+.ring{flex:none;width:96px;height:96px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--main) var(--p),var(--line) 0)}
+.ring span{width:76px;height:76px;border-radius:50%;background:#fff;display:grid;place-content:center;text-align:center;font-weight:700;font-size:20px}.ring small{font-weight:400;font-size:12px;color:var(--mute)}
+.top dl{flex:1;grid-template-columns:auto auto}.top dt{border:0;padding:3px 0}.top dd{border:0;padding:3px 0;text-align:right;font-weight:700}
+.line{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 8px}
+.line button{flex:none;min-width:66px;border-radius:12px;padding:6px 8px;font-size:12px;line-height:1.35}
+.line button.done{background:var(--soft)}.line button.next{border:2px dashed var(--main)}.line button.cur{box-shadow:0 0 0 2px var(--main)}
+.alert{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center;border-radius:12px;padding:8px 12px;margin-bottom:12px;background:var(--soft)}.alert.late{background:#fbe3e6;color:#a1283f;font-weight:700}
 @media print{.side{display:none!important}}
 @media print{body::before,main,dialog:not(#slipdlg),#slipdlg p{display:none!important}#slipdlg{box-shadow:none;margin:0 auto;position:static}#slipdlg::backdrop{background:none}}
 </style>
@@ -253,6 +261,19 @@ function card(c){
   return `<span class="info"><b>${esc(c.name)}</b><span class="mute">${esc(c.phone)}</span>${total?`<span class="prog"><i style="width:${done/total*100}%"></i></span><span class="mute">${done}/${total} buổi</span>`:''}<span class="tag ${tag[0]}">${esc(tag[1])}</span></span>`;
 }
 const hist=a=>a.length>1?`<details class="hist" ${opened?'open':''}><summary>Xem tất cả ${a.length} buổi</summary>${a.slice(0,-1).join('')}</details>${a.at(-1)}`:a.join('');
+let picked={};
+function alertBar(c){
+  if(!c.next)return '';
+  const late=Math.round((day(today())-new Date(c.next.d+'T00:00'))/864e5);
+  return `<div class="alert ${late>0?'late':''}"><span>${late>0?'Quá hẹn '+late+' ngày':late===0?'Hẹn hôm nay':'Lịch hẹn kế tiếp'}: ${esc(c.next.t)} ${nice(c.next.d)}</span><button data-a="copy">Chép tin nhắc</button></div>`;
+}
+function packView(c,p,i){
+  const done=p.log.length,n=Math.min(picked[c.id+':'+i]??done,p.total),list=(p.photos||[]).filter(x=>(x.s||0)===n);
+  const chips=Array.from({length:p.total+1},(_,k)=>`<button data-a="sess" data-i="${i}" data-n="${k}" class="${k&&k<=done?'done':''} ${k===done+1?'next':''} ${k===n?'cur':''}">${k?(k<=done?'✓ ':'')+'Buổi '+k:'Trước'}<br>${k&&p.log[k-1]?esc(p.log[k-1].slice(0,5)):(p.photos||[]).some(x=>(x.s||0)===k)?'có ảnh':'–'}</button>`).join('');
+  return `<div class="top"><div class="ring" style="--p:${done/p.total*100}%"><span>${done}/${p.total}<small>buổi</small></span></div><dl><dt>Giá gói</dt><dd>${vnd(p.price)}</dd><dt>Đã thu</dt><dd>${vnd(p.paid)}</dd><dt>Còn phải thu</dt><dd class="${debt(p)?'danger':''}">${vnd(debt(p))}</dd></dl></div>
+  <div class="line">${chips}</div>
+  <div class="notes"><b>${n?'Buổi '+n+(p.log[n-1]?' · '+esc(p.log[n-1]):' · chưa thực hiện'):'Trước liệu trình'}</b>${n&&p.log[n-1]?'\n'+esc(p.did?.[n-1]||'Chưa ghi nội dung'):''}</div>${shots('p:'+i+':'+n,list)}`;
+}
 function render(){
   remind();$('rev').disabled=$('add').disabled;
   $('price').disabled=$('add').disabled;
@@ -269,17 +290,12 @@ function render(){
     const due=all.filter(x=>x.next?.d===iso(new Date())).sort((a,b)=>a.next.t.localeCompare(b.next.t));
     $('detail').innerHTML='<h3>Lịch hẹn hôm nay</h3>'+(due.map(x=>`<p class="row between"><span><b>${esc(x.next.t)}</b> ${esc(x.name)}</span><button data-id="${esc(x.id)}">Mở hồ sơ</button></p>`).join('')||'<p class="mute">Hôm nay chưa có lịch hẹn.</p>')+'<p class="mute">Chọn một khách trong danh sách để xem hồ sơ.</p>';return}
   const info=[['Ngày sinh',c.birth],['Địa chỉ',c.addr],['Loại da',c.stype],['Mức độ mụn',c.acne],['Tiền sử dị ứng',c.alg],['Lịch hẹn',c.next&&c.next.t+' ngày '+nice(c.next.d)],['Nhu cầu',c.need],['Tình trạng da / cơ thể',c.skin],['Dị ứng, bệnh lý cần lưu ý',c.health],['Ghi chú tư vấn',c.note]];
-  $('detail').innerHTML=`<div class="row"><span class="code big">${esc(code(c))}</span><div><h2>${esc(c.name)}</h2><div class="mute">${esc(c.phone)}</div><b class="danger">${kinds(c)}${packs(c).length?' · '+state(c):''}</b></div></div>
+  $('detail').innerHTML=`${alertBar(c)}<div class="row"><span class="code big">${esc(code(c))}</span><div><h2>${esc(c.name)}</h2><div class="mute">${esc(c.phone)}</div><b class="danger">${kinds(c)}${packs(c).length?' · '+state(c):''}</b></div></div>
   <p class="row"><button data-a="edit">Sửa hồ sơ</button><button data-a="appt">Đặt lịch hẹn</button><button data-a="copy">Chép tin nhắc</button><button data-a="del" class="danger">${armed==='del'?'Bấm lần nữa để xoá':'Xoá khách'}</button></p>
   <section class="sec"><h3>Thông tin tư vấn</h3><dl>${info.filter(i=>i[1]).map(i=>`<dt>${i[0]}</dt><dd>${esc(i[1])}</dd>`).join('')||'<dd>Chưa có thông tin.</dd>'}</dl></section>
   <section class="sec">${db&&allPhotos(c).length>1?'<p><button data-a="cmp">So sánh trước / sau</button></p>':''}
   ${packs(c).map((p,i)=>`<div class="pack"><b>${esc(p.name)}</b>
-  <div class="mute">${p.log.length>=p.total?'Đã hoàn thành '+p.total+' buổi':`Đã làm ${p.log.length}/${p.total} buổi, buổi tiếp theo là buổi ${p.log.length+1}`}</div>
-  <div class="dots">${Array.from({length:p.total},(_,n)=>`<i class="${n<p.log.length?'on':''}"></i>`).join('')}</div>
-  <div class="money"><div>Giá gói<b>${vnd(p.price)}</b></div><div>Đã trả<b>${vnd(p.paid)}</b></div><div>Còn nợ<b class="${debt(p)?'danger':''}">${vnd(debt(p))}</b></div></div>
-  ${db?`<b>Trước liệu trình</b>${shots('p:'+i+':0',(p.photos||[]).filter(x=>!x.s))}`:''}
-  ${[...new Set((p.photos||[]).map(x=>x.s).filter(n=>n>p.log.length))].map(n=>`<b>Buổi ${n} (chưa ghi nhận)</b>${shots('p:'+i+':'+n,p.photos.filter(x=>x.s===n))}`).join('')}
-  ${hist(p.log.map((d,n)=>`<div class="notes"><b>Buổi ${n+1} · ${esc(d)}</b>\n${esc(p.did?.[n]||'Chưa ghi nội dung')}</div>${shots('p:'+i+':'+(n+1),(p.photos||[]).filter(x=>x.s===n+1))}`))}
+  ${packView(c,p,i)}
   <div class="row" style="margin-top:12px">${p.log.length<p.total?`<button class="primary" data-a="done" data-i="${i}">Ghi nhận 1 buổi</button>`:''}${debt(p)?`<button data-a="pay" data-i="${i}">Thu tiền</button>`:''}<details class="more"><summary aria-label="Thêm thao tác">⋯</summary><button data-a="editpack" data-i="${i}">Sửa gói</button>${p.log.length?`<button data-a="undo" data-i="${i}">Hoàn tác buổi</button>`:''}</details></div></div>`).join('')||'<p class="mute">Khách chưa đăng ký gói nào.</p>'}<p><button data-a="pack">+ Thêm gói</button></p></section>${cardBlock(c)}${payBlock(c)}`;
   tabs();
 }
@@ -411,6 +427,7 @@ $('detail').onclick=async e=>{
   const b=e.target.closest('[data-a]'),c=all.find(x=>x.id===sel);if(!b||!c||busy)return;
   const a=b.dataset.a,i=+b.dataset.i;
   if(['visit','top','unvisit','untop'].includes(a))return money(c,a);
+  if(a==='sess'){picked[c.id+':'+i]=+b.dataset.n;return render()}
   if(a==='edit')return customer(c);
   if(a==='pay')return collect(c,i);
   if(a==='rc')return receipt(c,b.dataset.k);
@@ -443,6 +460,7 @@ $('detail').onclick=async e=>{
   }
   const list=packs(c).map(p=>({...p,log:[...p.log],did:[...(p.did||[])]}));
   if(a==='done'){
+    picked={};
     const id=c.id,n=list[i].log.length;
     return ask('Ghi nhận buổi '+(n+1),[['date','Ngày làm','',1],['did','Hôm nay làm gì? Tình trạng da, sản phẩm, dặn dò','area'],['nd','Hẹn buổi sau (ngày)','date'],['nt','Giờ hẹn','time']],{date:today()},async v=>{
       const cur=all.find(x=>x.id===id);if(!cur)return;
