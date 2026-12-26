@@ -105,6 +105,7 @@ h1 img{max-width:280px}
 .line button{flex:none;min-width:66px;border-radius:12px;padding:6px 8px;font-size:12px;line-height:1.35}
 .line button.done{background:var(--soft)}.line button.next{border:2px dashed var(--main)}.line button.cur{box-shadow:0 0 0 2px var(--main)}
 .alert{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center;border-radius:12px;padding:8px 12px;margin-bottom:12px;background:var(--soft)}.alert.late{background:#fbe3e6;color:#a1283f;font-weight:700}
+.slot{display:grid;grid-template-columns:56px 1fr;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}.slot>.row{grid-column:2}.slot.bad{background:#fdf0f1}
 @media print{.side{display:none!important}}
 @media print{body::before,main,dialog:not(#slipdlg),#slipdlg p{display:none!important}#slipdlg{box-shadow:none;margin:0 auto;position:static}#slipdlg::backdrop{background:none}}
 </style>
@@ -261,7 +262,7 @@ function card(c){
   return `<span class="info"><b>${esc(c.name)}</b><span class="mute">${esc(c.phone)}</span>${total?`<span class="prog"><i style="width:${done/total*100}%"></i></span><span class="mute">${done}/${total} buổi</span>`:''}<span class="tag ${tag[0]}">${esc(tag[1])}</span></span>`;
 }
 const hist=a=>a.length>1?`<details class="hist" ${opened?'open':''}><summary>Xem tất cả ${a.length} buổi</summary>${a.slice(0,-1).join('')}</details>${a.at(-1)}`:a.join('');
-let picked={};
+let picked={},bookings=[],viewDay;
 function alertBar(c){
   if(!c.next)return '';
   const late=Math.round((day(today())-new Date(c.next.d+'T00:00'))/864e5);
@@ -287,8 +288,8 @@ function render(){
   $('list').innerHTML=found.map(c=>`<button class="item ${c.id===sel?'sel':''}" data-id="${esc(c.id)}"><span class="code">${esc(code(c))}</span>${card(c)}</button>`).join('')||`<p class="mute">${all.length?'Không tìm thấy khách phù hợp.':'Chưa có khách nào. Bấm “Thêm khách hàng” để bắt đầu.'}</p>`;
   const c=all.find(x=>x.id===sel);
   if(!c){
-    const due=all.filter(x=>x.next?.d===iso(new Date())).sort((a,b)=>a.next.t.localeCompare(b.next.t));
-    $('detail').innerHTML='<h3>Lịch hẹn hôm nay</h3>'+(due.map(x=>`<p class="row between"><span><b>${esc(x.next.t)}</b> ${esc(x.name)}</span><button data-id="${esc(x.id)}">Mở hồ sơ</button></p>`).join('')||'<p class="mute">Hôm nay chưa có lịch hẹn.</p>')+'<p class="mute">Chọn một khách trong danh sách để xem hồ sơ.</p>';return}
+    const due=dayList(iso(new Date()));
+    $('detail').innerHTML='<h3>Lịch hẹn hôm nay</h3>'+(due.map(x=>`<p class="row between"><span><b>${esc(x.t)}</b> ${esc(x.name)}</span>${x.guest?'<span class="mute">Chưa có hồ sơ</span>':`<button data-id="${esc(x.id)}">Mở hồ sơ</button>`}</p>`).join('')||'<p class="mute">Hôm nay chưa có lịch hẹn.</p>')+'<p class="mute">Chọn một khách trong danh sách để xem hồ sơ.</p>';return}
   const info=[['Ngày sinh',c.birth],['Địa chỉ',c.addr],['Loại da',c.stype],['Mức độ mụn',c.acne],['Tiền sử dị ứng',c.alg],['Lịch hẹn',c.next&&c.next.t+' ngày '+nice(c.next.d)],['Nhu cầu',c.need],['Tình trạng da / cơ thể',c.skin],['Dị ứng, bệnh lý cần lưu ý',c.health],['Ghi chú tư vấn',c.note]];
   $('detail').innerHTML=`${alertBar(c)}<div class="row"><span class="code big">${esc(code(c))}</span><div><h2>${esc(c.name)}</h2><div class="mute">${esc(c.phone)}</div><b class="danger">${kinds(c)}${packs(c).length?' · '+state(c):''}</b></div></div>
   <p class="row"><button data-a="edit">Sửa hồ sơ</button><button data-a="appt">Đặt lịch hẹn</button><button data-a="copy">Chép tin nhắc</button><button data-a="del" class="danger">${armed==='del'?'Bấm lần nữa để xoá':'Xoá khách'}</button></p>
@@ -399,11 +400,11 @@ $('cancel').onclick=()=>$('dlg').close();
 
 const custFields=[['name','Họ tên','',1],['phone','Số điện thoại * (bắt buộc, 3 số cuối là mã khách)','tel',1],['birth','Ngày sinh'],['addr','Địa chỉ'],['stype','Loại da','select',0,['','Da dầu','Da khô','Da hỗn hợp','Da thường','Da nhạy cảm'].map(x=>[x,x||'Chưa chọn'])],['acne','Mức độ mụn','select',0,['','Không mụn','Nhẹ','Trung bình','Nặng'].map(x=>[x,x||'Chưa chọn'])],['alg','Tiền sử dị ứng','select',0,['','Không','Có (ghi rõ bên dưới)','Chưa rõ'].map(x=>[x,x||'Chưa chọn'])],['need','Nhu cầu','area'],['skin','Tình trạng da / cơ thể','area'],['health','Dị ứng, bệnh lý cần lưu ý','area'],['note','Ghi chú tư vấn','area']];
 const packFields=[['name','Tên gói','',1],['total','Tổng số buổi (1–100)','number',1],['price','Giá gói (đồng)','number',1],['paid','Khách đã trả (đồng)','number']];
-function customer(c){
+function customer(c,after){
   ask(c.id?'Sửa hồ sơ':'Khách hàng mới',custFields,c,async v=>{
     const n={...c,...v,id:c.id||'k'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)};
     if(code(n).length<3){$('msg').textContent='Chưa lưu: số điện thoại cần ít nhất 3 chữ số. Hãy nhập lại.';return}
-    sel=n.id;await save(n);
+    sel=n.id;if(await save(n)===false)return;after?.();
     const twin=all.filter(x=>x.id!==n.id&&code(x)===code(n));
     if(twin.length)$('msg').textContent=`Lưu ý: mã ${code(n)} trùng với ${twin.map(x=>x.name).join(', ')}. Hãy đối chiếu tên và số điện thoại.`;
   });
@@ -436,7 +437,7 @@ $('detail').onclick=async e=>{
     if(armed!==k){armed=k;return render()}
     armed=null;busy=true;await cancelPay(c,k);busy=false;return;
   }
-  if(a==='appt')return ask('Lịch hẹn (bỏ trống ngày để xoá)',[['nd','Ngày hẹn','date'],['nt','Giờ hẹn','time']],{nd:c.next?.d,nt:c.next?.t},async v=>{const n=all.find(x=>x.id===c.id);if(n)await save({...n,next:appt(v)})});
+  if(a==='appt')return ask('Lịch hẹn (bỏ trống ngày để xoá)',[['nd','Ngày hẹn','date'],['nt','Giờ hẹn','time']],{nd:c.next?.d,nt:c.next?.t},async v=>{const n=all.find(x=>x.id===c.id);if(n&&await save({...n,next:appt(v)})!==false&&v.nd){const l=clash(v.nd,v.nt,n.id);$('msg').textContent=l.length?'Đã đặt lịch. Lưu ý: '+clashText(l)+'.':'Đã đặt lịch.'}});
   if(a==='copy'){
     const t=c.next&&c.next.d>=iso(new Date())?`Chào ${c.name}, Délim Skin xin nhắc lịch hẹn của mình ${c.next.t?'lúc '+c.next.t+' ':''}ngày ${nice(c.next.d)}. Hẹn gặp bạn nhé!`:`Chào ${c.name}, lâu rồi chưa gặp bạn. Bạn muốn Délim Skin xếp lịch buổi tiếp theo vào ngày nào ạ?`;
     try{await navigator.clipboard.writeText(t);b.textContent='Đã chép, dán vào Zalo'}catch{ask('Hãy bôi đen và chép tin nhắn',[['t','Tin nhắn','area']],{t},()=>{})}
@@ -505,7 +506,7 @@ async function photoData(id){
 $('bk').onclick=async()=>{
   if(busy)return;busy=true;
   try{
-    const parts=[JSON.stringify({app:'delim',spa,services,customers:all})+'\n'],ids=photoIds();
+    const parts=[JSON.stringify({app:'delim',bookings,spa,services,customers:all})+'\n'],ids=photoIds();
     let n=0,lost=0;
     for(const id of ids){
       $('msg').textContent=`Đang gom ảnh ${++n}/${ids.length}…`;
@@ -551,6 +552,7 @@ async function restore(file){
       if(await save({...c,packs:list,visits,_rev:all.find(x=>x.id===c.id)?._rev})===false)break;
       ok++;
     }
+    for(const{id,...data}of head.bookings||[])must(await sb.from('settings').upsert({id,data}));
     if(head.spa?.name)await saveSpa(head.spa);
     if(head.services?.length){
       if(db&&db.doc)await db.doc('settings/services').set({list:head.services});else localStorage.setItem('spa-sv',JSON.stringify(head.services));
@@ -599,11 +601,37 @@ function go(n){
   $('msg').textContent='';if(n===1)appts();if(n===2)$('rev').onclick();window.scrollTo(0,0);
 }
 titles.forEach((t,i)=>{const b=mk('button','',t);b.onclick=()=>go(i);side.append(b)});
-function appts(){
-  const now=iso(new Date()),list=all.filter(c=>c.next).sort((a,b)=>(a.next.d+a.next.t).localeCompare(b.next.d+b.next.t));
-  ap.innerHTML=list.map(c=>`<p class="row between"><span><b>${nice(c.next.d)} ${esc(c.next.t)}</b>${c.next.d<now?' <span class="danger">· Đã qua hẹn</span>':c.next.d===now?' <span class="danger">· Hôm nay</span>':''}<br>${esc(c.name)} · ${esc(c.phone)}</span><button data-id="${esc(c.id)}">Mở hồ sơ</button></p>`).join('')||'<p class="mute">Chưa có lịch hẹn. Đặt lịch trong hồ sơ khách.</p>';
+const mins=t=>{const[h,m]=String(t).split(':');return h*60+ +m};
+const dayList=d=>[...all.filter(c=>c.next?.d===d).map(c=>({id:c.id,name:c.name,phone:c.phone,t:c.next.t,note:'',guest:false})),...bookings.filter(b=>b.d===d).map(b=>({...b,guest:true}))].sort((a,b)=>a.t.localeCompare(b.t));
+const clash=(d,t,skip)=>t?dayList(d).filter(x=>x.id!==skip&&x.t&&Math.abs(mins(x.t)-mins(t))<60):[];
+const clashText=l=>'Trùng giờ với '+l.map(x=>x.name+' ('+x.t+')').join(', ');
+function book(v0,warn){
+  ask(warn?warn+'. Đổi giờ, hoặc bấm Lưu lần nữa để vẫn xếp.':'Đặt lịch khách chưa có hồ sơ',[['name','Tên khách','',1],['phone','Số điện thoại','tel',1],['d','Ngày hẹn','date',1],['t','Giờ hẹn','time',1],['note','Ghi chú (Messenger, Zalo, dịch vụ quan tâm…)','area']],v0,async v=>{
+    const c=clash(v.d,v.t,v0.id);
+    if(c.length&&v0.ok!==v.d+v.t)return book({...v,id:v0.id,ok:v.d+v.t},clashText(c));
+    const{name,phone,d,t,note}=v;
+    try{must(await sb.from('settings').upsert({id:v0.id||'bk:'+crypto.randomUUID(),data:{name,phone,d,t,note}}));viewDay=d;await reloadNow();appts();$('msg').textContent='Đã lưu lịch hẹn.'}catch{fail()}
+  });
 }
-ap.onclick=e=>{const b=e.target.closest('[data-id]');if(b){go(0);sel=b.dataset.id;armed=null;$('q').value='';$('flt').value='';render();$('detail').scrollIntoView()}};
+async function dropBooking(id){try{must(await sb.from('settings').delete().eq('id',id));bookings=bookings.filter(b=>b.id!==id);appts();render()}catch{fail()}}
+function appts(){
+  const now=iso(new Date()),d=viewDay||now,list=dayList(d);
+  ap.innerHTML=`<p class="row between"><input type="date" id="vd" value="${d}" aria-label="Xem lịch ngày"><button class="primary" data-b="new">+ Đặt lịch khách mới</button></p>
+  <h3>${d===now?'Hôm nay':'Ngày'} ${nice(d)} · ${list.length} lịch</h3>`+(list.map(x=>`<div class="slot ${clash(d,x.t,x.id).length?'bad':''}"><b>${esc(x.t||'--:--')}</b><span><b>${esc(x.name)}</b> <span class="tag ${x.guest?'end':''}">${x.guest?'Chưa có hồ sơ':'Có hồ sơ'}</span><br><span class="mute">${esc(x.phone)}</span>${x.note?'<br>'+esc(x.note):''}${clash(d,x.t,x.id).length?'<br><span class="danger">'+esc(clashText(clash(d,x.t,x.id)))+'</span>':''}</span><span class="row">${x.guest?`<button data-b="make" data-k="${esc(x.id)}">Đã đến, tạo hồ sơ</button><button data-b="edit" data-k="${esc(x.id)}">Sửa</button><button data-b="del" data-k="${esc(x.id)}" class="danger">${armed===x.id?'Xoá thật?':'Xoá'}</button>`:`<button data-id="${esc(x.id)}">Mở hồ sơ</button>`}</span></div>`).join('')||'<p class="mute">Ngày này chưa có lịch.</p>')+'<p class="mute">Mỗi lịch được tính 60 phút khi kiểm tra trùng.</p>';
+  $('vd').onchange=e=>{viewDay=e.target.value;appts()};
+}
+ap.onclick=e=>{
+  const g=e.target.closest('[data-b]');
+  if(g){
+    const x=bookings.find(y=>y.id===g.dataset.k),a=g.dataset.b;
+    if(a==='new')return book({d:viewDay||iso(new Date())});
+    if(!x)return;
+    if(a==='edit')return book(x);
+    if(a==='make')return customer({name:x.name,phone:x.phone,note:x.note},()=>{dropBooking(x.id);go(0)});
+    if(armed!==x.id){armed=x.id;return appts()}
+    armed=null;return dropBooking(x.id);
+  }
+  const b=e.target.closest('[data-id]');if(b){go(0);sel=b.dataset.id;armed=null;$('q').value='';$('flt').value='';render();$('detail').scrollIntoView()}};
 $('rev').hidden=true;main.append($('rev'),$('msg'),...views);oldTop.remove();oldBk.remove();$('rp').remove();
 document.body.append(side);go(0);
 const SB_URL='https://cqxymvumnvqeicjqoeoq.supabase.co',SB_KEY='sb_publishable_2c4nx8BhZ_TkFe_quzhWFQ_LIv_hfTE';
@@ -616,13 +644,15 @@ async function load(){
   try{
     const rows=[];
     for(let from=0;;from+=1000){const part=must(await sb.from('customers').select('*').order('id').range(from,from+999));rows.push(...part);if(part.length<1000)break}
-    const set=must(await sb.from('settings').select('*'));
+    const set=[];
+    for(let from=0;;from+=1000){const part=must(await sb.from('settings').select('*').order('id').range(from,from+999));set.push(...part);if(part.length<1000)break}
+    const bk=set.filter(x=>x.id.startsWith('bk:')).map(x=>({...x.data,id:x.id}));
     const next=rows.map(r=>({...r.data,id:r.id,_rev:r.rev}));
     const need=next.flatMap(c=>allPhotos(c).map(x=>x.id)).filter(id=>!urls[id]);
     for(let i=0;i<need.length;i+=200){for(const x of must(await sb.storage.from('photos').createSignedUrls(need.slice(i,i+200),86400)))if(x.signedUrl)urls[x.path]=x.signedUrl}
     const sv=set.find(x=>x.id==='services')?.data.list||[],info=set.find(x=>x.id==='spa')?.data||{};
-    const changed=need.length||$('add').disabled||JSON.stringify([next,sv])!==JSON.stringify([all,services]);
-    all=next;services=sv;spa=info;$('add').disabled=false;if(changed)render();
+    const changed=need.length||$('add').disabled||JSON.stringify([next,sv,bk])!==JSON.stringify([all,services,bookings]);
+    all=next;services=sv;spa=info;bookings=bk;$('add').disabled=false;if(changed){render();if(!ap.closest('section').hidden)appts()}
   }catch{$('msg').textContent='Không tải được dữ liệu. Kiểm tra mạng và quyền nhân viên.'}
 }
 function connect(){
