@@ -341,10 +341,16 @@ function packView(c,p,i){
   <div class="line">${chips}</div>
   <div class="notes"><b>${n?'Buổi '+n+(p.log[n-1]?' · '+esc(p.log[n-1]):' · chưa thực hiện'):'Trước liệu trình'}</b>${n&&p.log[n-1]?'\n'+esc(p.did?.[n-1]||'Chưa ghi nội dung'):''}</div>${shots('p:'+i+':'+n,list)}`;
 }
+const pop=document.createElement('dialog');document.body.append(pop);
 function showList(f){
-  $('q').value='';$('flt').value=f;sel=null;armed=null;$('msg').textContent='';render();
-  $('list').scrollIntoView({behavior:'smooth',block:'start'});
+  const l=all.filter(c=>match(c,f)).sort((a,b)=>a.name.localeCompare(b.name,'vi'));
+  pop.innerHTML=`<h3>${esc(f||'Tất cả khách')} (${l.length})</h3>`+(l.map(c=>`<p class="row between"><span><b>${esc(c.name)}</b> · ${esc(code(c))}<br><span class="mute">${esc(c.phone)}</span>${owe(c)?`<br><b class="danger">Còn nợ ${vnd(owe(c))}</b>`:''}</span><button data-o="${esc(c.id)}">Mở hồ sơ</button></p>`).join('')||'<p class="mute">Chưa có khách nào trong mục này.</p>')+'<button data-x>Đóng</button>';
+  pop.showModal();
 }
+pop.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;pop.close();
+  if(b.dataset.o){sel=b.dataset.o;armed=null;$('q').value='';$('flt').value='';render();$('detail').scrollIntoView({block:'start'})}
+};
 $('stats').onclick=e=>{const t=e.target.closest('[data-f]');if(t)showList(t.dataset.f)};
 $('stats').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset.f!==undefined){e.preventDefault();showList(e.target.dataset.f)}};
 function render(){
@@ -813,7 +819,7 @@ function connect(){
 async function reloadNow(){const b=busy;busy=false;await load();busy=b}
 const gate=document.createElement('dialog');
 gate.oncancel=e=>e.preventDefault();
-gate.innerHTML='<form><h3>Délim Skin · Đăng nhập</h3><p class="mute">Phiên bản: menu-trên-2</p><div id="cf"><label>Project URL<input name="url" type="url"></label><label>Publishable (anon) key<input name="key"></label></div><label>Email<input name="email" type="email" required></label><label>Mật khẩu<input name="pw" type="password" required></label><p class="danger" id="ge"></p><button class="primary">Đăng nhập</button></form>';
+gate.innerHTML='<form><h3>Délim Skin · Đăng nhập</h3><p class="mute">Phiên bản: danh-sách-3</p><div id="cf"><label>Project URL<input name="url" type="url"></label><label>Publishable (anon) key<input name="key"></label></div><label>Email<input name="email" type="email" required></label><label>Mật khẩu<input name="pw" type="password" required></label><p class="danger" id="ge"></p><button class="primary">Đăng nhập</button></form>';
 document.body.append(gate);
 function client(){const c=cfg();if(!sb&&c.url&&c.key)sb=supabase.createClient(c.url,c.key);return sb}
 async function enter(){
@@ -835,7 +841,7 @@ gate.querySelector('form').onsubmit=async e=>{
 };
 const out=document.createElement('button');out.textContent='Đăng xuất';
 out.onclick=async()=>{await sb?.auth.signOut();location.reload()};
-$('bk').closest('.panel').insertAdjacentHTML('beforeend','<p class="mute">Phiên bản: menu-trên-2</p>');
+$('bk').closest('.panel').insertAdjacentHTML('beforeend','<p class="mute">Phiên bản: danh-sách-3</p>');
 (async()=>{
   $('bk').closest('.panel').append(out);
   const c=cfg();gate.querySelector('#cf').hidden=!!(c.url&&c.key);
