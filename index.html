@@ -106,6 +106,11 @@ h1 img{max-width:280px}
 .line button.done{background:var(--soft)}.line button.next{border:2px dashed var(--main)}.line button.cur{box-shadow:0 0 0 2px var(--main)}
 .alert{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center;border-radius:12px;padding:8px 12px;margin-bottom:12px;background:var(--soft)}.alert.late{background:#fbe3e6;color:#a1283f;font-weight:700}
 .slot{display:grid;grid-template-columns:56px 1fr;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}.slot>.row{grid-column:2}.slot.bad{background:#fdf0f1}
+.slot.has{border-left:4px solid #2f8a67;padding-left:8px}.slot.guest{border-left:4px solid #c59a3d;padding-left:8px}.slot.bad{border-left:4px solid #b8324c;padding-left:8px}.slot.off{opacity:.75;grid-template-columns:96px 1fr}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.cal>span{text-align:center;font-size:12px;color:var(--mute)}
+.cal button{min-height:74px;padding:4px;border-radius:8px;display:flex;flex-direction:column;gap:2px;align-items:stretch;text-align:left;overflow:hidden}.cal button.now b{color:var(--rose)}.cal button.cur{box-shadow:0 0 0 2px var(--main)}
+.ev{font-size:11px;border-radius:5px;padding:0 4px;background:#e3f1ea;color:#1f6b4d;white-space:nowrap;overflow:hidden;font-style:normal}.ev em{font-style:normal}.ev.guest{background:#fbf0d6;color:#7a5a12}.ev.bad{background:#fbe3e6;color:#a1283f}
+@media(max-width:640px){.cal .ev em{display:none}.cal .ev{font-size:10px;padding:0 1px}}
 @media print{.side{display:none!important}}
 @media print{body::before,main,dialog:not(#slipdlg),#slipdlg p{display:none!important}#slipdlg{box-shadow:none;margin:0 auto;position:static}#slipdlg::backdrop{background:none}}
 </style>
@@ -262,7 +267,7 @@ function card(c){
   return `<span class="info"><b>${esc(c.name)}</b><span class="mute">${esc(c.phone)}</span>${total?`<span class="prog"><i style="width:${done/total*100}%"></i></span><span class="mute">${done}/${total} buổi</span>`:''}<span class="tag ${tag[0]}">${esc(tag[1])}</span></span>`;
 }
 const hist=a=>a.length>1?`<details class="hist" ${opened?'open':''}><summary>Xem tất cả ${a.length} buổi</summary>${a.slice(0,-1).join('')}</details>${a.at(-1)}`:a.join('');
-let picked={},bookings=[],viewDay;
+let picked={},bookings=[],cancels=[],viewDay;
 function alertBar(c){
   if(!c.next)return '';
   const late=Math.round((day(today())-new Date(c.next.d+'T00:00'))/864e5);
@@ -506,7 +511,7 @@ async function photoData(id){
 $('bk').onclick=async()=>{
   if(busy)return;busy=true;
   try{
-    const parts=[JSON.stringify({app:'delim',bookings,spa,services,customers:all})+'\n'],ids=photoIds();
+    const parts=[JSON.stringify({app:'delim',cancels,bookings,spa,services,customers:all})+'\n'],ids=photoIds();
     let n=0,lost=0;
     for(const id of ids){
       $('msg').textContent=`Đang gom ảnh ${++n}/${ids.length}…`;
@@ -552,7 +557,7 @@ async function restore(file){
       if(await save({...c,packs:list,visits,_rev:all.find(x=>x.id===c.id)?._rev})===false)break;
       ok++;
     }
-    for(const{id,...data}of head.bookings||[])must(await sb.from('settings').upsert({id,data}));
+    for(const{id,...data}of [...head.bookings||[],...head.cancels||[]])must(await sb.from('settings').upsert({id,data}));
     if(head.spa?.name)await saveSpa(head.spa);
     if(head.services?.length){
       if(db&&db.doc)await db.doc('settings/services').set({list:head.services});else localStorage.setItem('spa-sv',JSON.stringify(head.services));
@@ -605,33 +610,60 @@ const mins=t=>{const[h,m]=String(t).split(':');return h*60+ +m};
 const dayList=d=>[...all.filter(c=>c.next?.d===d).map(c=>({id:c.id,name:c.name,phone:c.phone,t:c.next.t,note:'',guest:false})),...bookings.filter(b=>b.d===d).map(b=>({...b,guest:true}))].sort((a,b)=>a.t.localeCompare(b.t));
 const clash=(d,t,skip)=>t?dayList(d).filter(x=>x.id!==skip&&x.t&&Math.abs(mins(x.t)-mins(t))<60):[];
 const clashText=l=>'Trùng giờ với '+l.map(x=>x.name+' ('+x.t+')').join(', ');
+const digits=t=>String(t||'').replace(/\D/g,'');
+const cancelled=ph=>cancels.filter(x=>digits(x.phone)===digits(ph)).length;
+let mode='cal';
+function appts(){
+  const now=iso(new Date()),d=viewDay||now,[y,m]=d.split('-').map(Number),list=dayList(d);
+  const head=`<p class="row between"><span class="row"><button data-b="cal" class="${mode==='cal'?'primary':''}">Lịch tháng</button><button data-b="hx" class="${mode==='hx'?'primary':''}">Đã huỷ (${cancels.length})</button></span><button class="primary" data-b="new">+ Đặt lịch khách mới</button></p>`;
+  if(mode==='hx'){
+    ap.innerHTML=head+([...cancels].sort((a,b)=>(b.at||'').localeCompare(a.at||'')).map(x=>`<div class="slot off"><b>${nice(x.d)}<br>${esc(x.t)}</b><span><b>${esc(x.name)}</b> <span class="tag ${cancelled(x.phone)>1?'owe':'end'}">Đã huỷ ${cancelled(x.phone)} lần</span><br><span class="mute">${esc(x.phone)}</span>${x.why?'<br>Lý do: '+esc(x.why):''}</span><span class="row"><button data-b="again" data-k="${esc(x.id)}">Đặt lại</button><button data-b="drop" data-k="${esc(x.id)}" class="danger">${armed===x.id?'Xoá thật?':'Xoá'}</button></span></div>`).join('')||'<p class="mute">Chưa có lịch nào bị huỷ.</p>');return;
+  }
+  const lead=(new Date(y,m-1,1).getDay()+6)%7,days=new Date(y,m,0).getDate();
+  const cells=Array.from({length:days},(_,i)=>{const k=`${d.slice(0,8)}${String(i+1).padStart(2,'0')}`,l=dayList(k);return `<button data-b="day" data-k="${k}" class="${k===d?'cur':''} ${k===now?'now':''}"><b>${i+1}</b>${l.slice(0,3).map(x=>`<span class="ev ${clash(k,x.t,x.id).length?'bad':x.guest?'guest':''}">${esc(x.t)} <em>${esc(x.name)}</em></span>`).join('')}${l.length>3?`<small>+${l.length-3} lịch</small>`:''}</button>`}).join('');
+  ap.innerHTML=head+`<p class="row between"><button data-b="prev" aria-label="Tháng trước">‹</button><b>Tháng ${m}/${y}</b><button data-b="next" aria-label="Tháng sau">›</button></p>
+  <div class="cal">${['T2','T3','T4','T5','T6','T7','CN'].map(t=>`<span>${t}</span>`).join('')}${'<i></i>'.repeat(lead)}${cells}</div>
+  <p class="row"><span class="ev">Có hồ sơ</span><span class="ev guest">Chưa có hồ sơ</span><span class="ev bad">Trùng giờ</span></p>
+  <h3>${d===now?'Hôm nay':'Ngày'} ${nice(d)} · ${list.length} lịch</h3>`+(list.map(x=>`<div class="slot ${clash(d,x.t,x.id).length?'bad':x.guest?'guest':'has'}"><b>${esc(x.t||'--:--')}</b><span><b>${esc(x.name)}</b> <span class="tag ${x.guest?'end':''}">${x.guest?'Chưa có hồ sơ':'Có hồ sơ'}</span>${cancelled(x.phone)?` <span class="tag owe">Từng huỷ ${cancelled(x.phone)} lần</span>`:''}<br><span class="mute">${esc(x.phone)}</span>${x.note?'<br>'+esc(x.note):''}</span><span class="row">${x.guest?`<button data-b="make" data-k="${esc(x.id)}">Đã đến, tạo hồ sơ</button>`:`<button data-id="${esc(x.id)}">Mở hồ sơ</button>`}<button data-b="edit" data-k="${esc(x.id)}">Đổi lịch</button><button data-b="cancel" data-k="${esc(x.id)}" class="danger">Huỷ lịch</button></span></div>`).join('')||'<p class="mute">Ngày này chưa có lịch.</p>')+'<p class="mute">Mỗi lịch được tính 60 phút khi kiểm tra trùng.</p>';
+}
+function cancelAppt(x,d){
+  ask('Huỷ lịch của '+x.name,[['why','Lý do huỷ','area']],{},async v=>{
+    try{
+      must(await sb.from('settings').upsert({id:'hx:'+crypto.randomUUID(),data:{name:x.name,phone:x.phone,d,t:x.t,note:x.note||'',why:v.why,at:new Date().toISOString()}}));
+      if(x.guest)must(await sb.from('settings').delete().eq('id',x.id));
+      else{const c=all.find(y=>y.id===x.id);if(c&&await save({...c,next:null})===false)return}
+      await reloadNow();appts();$('msg').textContent='Đã huỷ lịch và lưu lại lịch sử.';
+    }catch{fail()}
+  });
+}
 function book(v0,warn){
-  ask(warn?warn+'. Đổi giờ, hoặc bấm Lưu lần nữa để vẫn xếp.':'Đặt lịch khách chưa có hồ sơ',[['name','Tên khách','',1],['phone','Số điện thoại','tel',1],['d','Ngày hẹn','date',1],['t','Giờ hẹn','time',1],['note','Ghi chú (Messenger, Zalo, dịch vụ quan tâm…)','area']],v0,async v=>{
+  ask(warn?warn+'. Đổi giờ, hoặc bấm Lưu lần nữa để vẫn xếp.':cancelled(v0.phone)?'Đặt lịch · Khách này từng huỷ '+cancelled(v0.phone)+' lần':'Đặt lịch khách chưa có hồ sơ',[['name','Tên khách','',1],['phone','Số điện thoại','tel',1],['d','Ngày hẹn','date',1],['t','Giờ hẹn','time',1],['note','Ghi chú (Messenger, Zalo, dịch vụ quan tâm…)','area']],v0,async v=>{
     const c=clash(v.d,v.t,v0.id);
     if(c.length&&v0.ok!==v.d+v.t)return book({...v,id:v0.id,ok:v.d+v.t},clashText(c));
     const{name,phone,d,t,note}=v;
-    try{must(await sb.from('settings').upsert({id:v0.id||'bk:'+crypto.randomUUID(),data:{name,phone,d,t,note}}));viewDay=d;await reloadNow();appts();$('msg').textContent='Đã lưu lịch hẹn.'}catch{fail()}
+    try{must(await sb.from('settings').upsert({id:v0.id||'bk:'+crypto.randomUUID(),data:{name,phone,d,t,note}}));viewDay=d;await reloadNow();appts();$('msg').textContent='Đã lưu lịch hẹn.'+(cancelled(phone)?' Lưu ý: khách này từng huỷ '+cancelled(phone)+' lần.':'')}catch{fail()}
   });
 }
-async function dropBooking(id){try{must(await sb.from('settings').delete().eq('id',id));bookings=bookings.filter(b=>b.id!==id);appts();render()}catch{fail()}}
-function appts(){
-  const now=iso(new Date()),d=viewDay||now,list=dayList(d);
-  ap.innerHTML=`<p class="row between"><input type="date" id="vd" value="${d}" aria-label="Xem lịch ngày"><button class="primary" data-b="new">+ Đặt lịch khách mới</button></p>
-  <h3>${d===now?'Hôm nay':'Ngày'} ${nice(d)} · ${list.length} lịch</h3>`+(list.map(x=>`<div class="slot ${clash(d,x.t,x.id).length?'bad':''}"><b>${esc(x.t||'--:--')}</b><span><b>${esc(x.name)}</b> <span class="tag ${x.guest?'end':''}">${x.guest?'Chưa có hồ sơ':'Có hồ sơ'}</span><br><span class="mute">${esc(x.phone)}</span>${x.note?'<br>'+esc(x.note):''}${clash(d,x.t,x.id).length?'<br><span class="danger">'+esc(clashText(clash(d,x.t,x.id)))+'</span>':''}</span><span class="row">${x.guest?`<button data-b="make" data-k="${esc(x.id)}">Đã đến, tạo hồ sơ</button><button data-b="edit" data-k="${esc(x.id)}">Sửa</button><button data-b="del" data-k="${esc(x.id)}" class="danger">${armed===x.id?'Xoá thật?':'Xoá'}</button>`:`<button data-id="${esc(x.id)}">Mở hồ sơ</button>`}</span></div>`).join('')||'<p class="mute">Ngày này chưa có lịch.</p>')+'<p class="mute">Mỗi lịch được tính 60 phút khi kiểm tra trùng.</p>';
-  $('vd').onchange=e=>{viewDay=e.target.value;appts()};
-}
+async function dropBooking(id){try{must(await sb.from('settings').delete().eq('id',id));bookings=bookings.filter(b=>b.id!==id);cancels=cancels.filter(b=>b.id!==id);appts();render()}catch{fail()}}
 ap.onclick=e=>{
-  const g=e.target.closest('[data-b]');
-  if(g){
-    const x=bookings.find(y=>y.id===g.dataset.k),a=g.dataset.b;
-    if(a==='new')return book({d:viewDay||iso(new Date())});
-    if(!x)return;
-    if(a==='edit')return book(x);
-    if(a==='make')return customer({name:x.name,phone:x.phone,note:x.note},()=>{dropBooking(x.id);go(0)});
-    if(armed!==x.id){armed=x.id;return appts()}
-    armed=null;return dropBooking(x.id);
-  }
-  const b=e.target.closest('[data-id]');if(b){go(0);sel=b.dataset.id;armed=null;$('q').value='';$('flt').value='';render();$('detail').scrollIntoView()}};
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.id){go(0);sel=b.dataset.id;armed=null;$('q').value='';$('flt').value='';render();$('detail').scrollIntoView();return}
+  const a=b.dataset.b,k=b.dataset.k,d=viewDay||iso(new Date()),x=dayList(d).find(y=>y.id===k);
+  if(a==='cal'||a==='hx'){mode=a;return appts()}
+  if(a==='prev'||a==='next'){const[y,m]=d.split('-').map(Number);viewDay=iso(new Date(y,m-(a==='prev'?2:0),1));return appts()}
+  if(a==='day'){viewDay=k;return appts()}
+  if(a==='new')return book({d});
+  if(a==='again'){const h=cancels.find(y=>y.id===k);mode='cal';return h&&book({name:h.name,phone:h.phone,note:h.note,d:iso(new Date())})}
+  if(a==='drop'){if(armed!==k){armed=k;return appts()}armed=null;return dropBooking(k)}
+  if(!x)return;
+  if(a==='cancel')return cancelAppt(x,d);
+  if(a==='make')return customer({name:x.name,phone:x.phone,note:x.note},()=>{dropBooking(x.id);go(0)});
+  if(x.guest)return book(bookings.find(y=>y.id===k));
+  ask('Đổi lịch của '+x.name,[['nd','Ngày hẹn','date',1],['nt','Giờ hẹn','time',1]],{nd:d,nt:x.t},async v=>{
+    const c=all.find(y=>y.id===k);if(!c||await save({...c,next:appt(v)})===false)return;
+    viewDay=v.nd;appts();const l=clash(v.nd,v.nt,k);$('msg').textContent=l.length?'Đã đổi lịch. Lưu ý: '+clashText(l)+'.':'Đã đổi lịch.';
+  });
+};
 $('rev').hidden=true;main.append($('rev'),$('msg'),...views);oldTop.remove();oldBk.remove();$('rp').remove();
 document.body.append(side);go(0);
 const SB_URL='https://cqxymvumnvqeicjqoeoq.supabase.co',SB_KEY='sb_publishable_2c4nx8BhZ_TkFe_quzhWFQ_LIv_hfTE';
@@ -646,13 +678,14 @@ async function load(){
     for(let from=0;;from+=1000){const part=must(await sb.from('customers').select('*').order('id').range(from,from+999));rows.push(...part);if(part.length<1000)break}
     const set=[];
     for(let from=0;;from+=1000){const part=must(await sb.from('settings').select('*').order('id').range(from,from+999));set.push(...part);if(part.length<1000)break}
-    const bk=set.filter(x=>x.id.startsWith('bk:')).map(x=>({...x.data,id:x.id}));
+    const pick=p=>set.filter(x=>x.id.startsWith(p)).map(x=>({...x.data,id:x.id}));
+    const bk=pick('bk:'),hx=pick('hx:');
     const next=rows.map(r=>({...r.data,id:r.id,_rev:r.rev}));
     const need=next.flatMap(c=>allPhotos(c).map(x=>x.id)).filter(id=>!urls[id]);
     for(let i=0;i<need.length;i+=200){for(const x of must(await sb.storage.from('photos').createSignedUrls(need.slice(i,i+200),86400)))if(x.signedUrl)urls[x.path]=x.signedUrl}
     const sv=set.find(x=>x.id==='services')?.data.list||[],info=set.find(x=>x.id==='spa')?.data||{};
-    const changed=need.length||$('add').disabled||JSON.stringify([next,sv,bk])!==JSON.stringify([all,services,bookings]);
-    all=next;services=sv;spa=info;bookings=bk;$('add').disabled=false;if(changed){render();if(!ap.closest('section').hidden)appts()}
+    const changed=need.length||$('add').disabled||JSON.stringify([next,sv,bk,hx])!==JSON.stringify([all,services,bookings,cancels]);
+    all=next;services=sv;spa=info;bookings=bk;cancels=hx;$('add').disabled=false;if(changed){render();if(!ap.closest('section').hidden)appts()}
   }catch{$('msg').textContent='Không tải được dữ liệu. Kiểm tra mạng và quyền nhân viên.'}
 }
 function connect(){
