@@ -311,10 +311,11 @@ function shots(g,list){
 let opened=false;
 $('detail').addEventListener('toggle',e=>{if(e.target.matches('.hist'))opened=e.target.open},true);
 async function shrink(file){
-  const img=await createImageBitmap(file),k=Math.min(1,1600/Math.max(img.width,img.height));
+  const img=await createImageBitmap(file),k=Math.min(1,2400/Math.max(img.width,img.height));
   const cv=document.createElement('canvas');cv.width=img.width*k;cv.height=img.height*k;
   cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
-  return new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(),'image/jpeg',.85));
+  const out=type=>new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(),type,.9));
+  const w=await out('image/webp');return w.type==='image/webp'?w:out('image/jpeg');
 }
 $('detail').onchange=async e=>{
   const f=e.target;if(f.type!=='file'||!f.files.length||busy)return;
@@ -619,7 +620,7 @@ function connect(){
   remove=async id=>{try{const d=must(await sb.from('customers').delete().eq('id',id).select('id'));if(!d.length)throw 0;all=all.filter(x=>x.id!==id);sel=null;render();return true}catch{fail();return false}};
   db={doc:path=>({set:async v=>{must(await sb.from('settings').upsert({id:path.split('/')[1],data:v}))}})};
   assets={
-    upload:async blob=>{const id=crypto.randomUUID()+'.jpg',b=sb.storage.from('photos');must(await b.upload(id,blob,{contentType:blob.type}));urls[id]=must(await b.createSignedUrl(id,86400)).signedUrl;return{id}},
+    upload:async blob=>{const id=crypto.randomUUID()+(blob.type==='image/webp'?'.webp':'.jpg'),b=sb.storage.from('photos');must(await b.upload(id,blob,{contentType:blob.type}));urls[id]=must(await b.createSignedUrl(id,86400)).signedUrl;return{id}},
     delete:async id=>{must(await sb.storage.from('photos').remove([id]));delete urls[id]}
   };
 }
@@ -644,7 +645,7 @@ gate.querySelector('form').onsubmit=async e=>{
     must(await sb.auth.signInWithPassword({email:v.email,password:v.pw}));
     if(!must(await sb.rpc('is_staff'))){await sb.auth.signOut();return err('Tài khoản này chưa được cấp quyền nhân viên.')}
     e.target.reset();err('');await enter();
-  }catch{err('Không đăng nhập được. Kiểm tra URL, key, email và mật khẩu.');sb=null}
+  }catch(x){const m=String(x?.message||x);err(/invalid login/i.test(m)?'Sai email hoặc mật khẩu.':/not confirmed/i.test(m)?'Email chưa được xác nhận. Hãy tạo lại tài khoản và tick Auto Confirm User.':/is_staff/i.test(m)?'Chưa chạy file supabase.sql trong SQL Editor.':/fetch/i.test(m)?'Không kết nối được Supabase. Kiểm tra mạng và xem project có bị tạm dừng không.':'Không đăng nhập được: '+m);sb=null}
 };
 const out=document.createElement('button');out.textContent='Đăng xuất';
 out.onclick=async()=>{await sb?.auth.signOut();location.reload()};
