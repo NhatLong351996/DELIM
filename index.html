@@ -141,6 +141,12 @@ h2,h3{color:#55515c}
 .alert.late,.tag.owe,.ev.bad{background:#f7dfe2;color:#933b4d}.slot.bad{background:#fcf0f1}
 .tag.end{background:#eceaef;color:#66626d}.tag.new,.ev.guest{background:#e1e8f4;color:#465a80}.slot.guest{border-left-color:#9db0d4}
 h1 img{box-shadow:0 8px 22px rgba(90,80,100,.12)}
+@media(max-width:760px){
+.side{top:0;bottom:auto;padding:calc(6px + env(safe-area-inset-top,0px)) 4px 6px;border-top:0;border-bottom:1px solid var(--line)}
+main{padding-top:68px;padding-bottom:20px}
+.side button,.side button.on{border-top:0;border-bottom:2px solid transparent}.side button.on{border-bottom-color:var(--main)}
+#detail,#appts,#care{scroll-margin-top:70px}
+}
 </style>
 </head>
 <body>
