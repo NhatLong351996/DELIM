@@ -111,6 +111,8 @@ h1 img{max-width:280px}
 .cal button{min-height:74px;padding:4px;border-radius:8px;display:flex;flex-direction:column;gap:2px;align-items:stretch;text-align:left;overflow:hidden}.cal button.now b{color:var(--rose)}.cal button.cur{box-shadow:0 0 0 2px var(--main)}
 .ev{font-size:11px;border-radius:5px;padding:0 4px;background:#e3f1ea;color:#1f6b4d;white-space:nowrap;overflow:hidden;font-style:normal}.ev em{font-style:normal}.ev.guest{background:#fbf0d6;color:#7a5a12}.ev.bad{background:#fbe3e6;color:#a1283f}
 @media(max-width:640px){.cal .ev em{display:none}.cal .ev{font-size:10px;padding:0 1px}}
+.tag.new{background:#fbf0d6;color:#7a5a12}.care{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}.care label{margin:0}.care label input{display:inline;width:22px;height:22px;vertical-align:middle}.care.ok{opacity:.65}
+@media(max-width:760px){.side button{padding:8px 4px}}
 @media print{.side{display:none!important}}
 @media print{body::before,main,dialog:not(#slipdlg),#slipdlg p{display:none!important}#slipdlg{box-shadow:none;margin:0 auto;position:static}#slipdlg::backdrop{background:none}}
 </style>
@@ -267,7 +269,7 @@ function card(c){
   return `<span class="info"><b>${esc(c.name)}</b><span class="mute">${esc(c.phone)}</span>${total?`<span class="prog"><i style="width:${done/total*100}%"></i></span><span class="mute">${done}/${total} buổi</span>`:''}<span class="tag ${tag[0]}">${esc(tag[1])}</span></span>`;
 }
 const hist=a=>a.length>1?`<details class="hist" ${opened?'open':''}><summary>Xem tất cả ${a.length} buổi</summary>${a.slice(0,-1).join('')}</details>${a.at(-1)}`:a.join('');
-let picked={},bookings=[],cancels=[],viewDay;
+let picked={},bookings=[],cancels=[],cared=[],viewDay;
 function alertBar(c){
   if(!c.next)return '';
   const late=Math.round((day(today())-new Date(c.next.d+'T00:00'))/864e5);
@@ -511,7 +513,7 @@ async function photoData(id){
 $('bk').onclick=async()=>{
   if(busy)return;busy=true;
   try{
-    const parts=[JSON.stringify({app:'delim',cancels,bookings,spa,services,customers:all})+'\n'],ids=photoIds();
+    const parts=[JSON.stringify({app:'delim',cared,cancels,bookings,spa,services,customers:all})+'\n'],ids=photoIds();
     let n=0,lost=0;
     for(const id of ids){
       $('msg').textContent=`Đang gom ảnh ${++n}/${ids.length}…`;
@@ -557,7 +559,7 @@ async function restore(file){
       if(await save({...c,packs:list,visits,_rev:all.find(x=>x.id===c.id)?._rev})===false)break;
       ok++;
     }
-    for(const{id,...data}of [...head.bookings||[],...head.cancels||[]])must(await sb.from('settings').upsert({id,data}));
+    for(const{id,...data}of [...head.bookings||[],...head.cancels||[],...(head.cared||[]).map(id=>({id}))])must(await sb.from('settings').upsert({id,data}));
     if(head.spa?.name)await saveSpa(head.spa);
     if(head.services?.length){
       if(db&&db.doc)await db.doc('settings/services').set({list:head.services});else localStorage.setItem('spa-sv',JSON.stringify(head.services));
@@ -591,28 +593,60 @@ function local(){
 
 
 const mk=(tag,cls,...kids)=>{const e=document.createElement(tag);e.className=cls||'';e.append(...kids);return e};
-const titles=['Khách hàng','Lịch hẹn','Doanh thu','Cài đặt'];
+const titles=['Khách hàng','Lịch hẹn','Chăm sóc','Doanh thu','Cài đặt'];
+const cp=mk('div','panel');cp.id='care';
 const ap=mk('div','panel');ap.id='appts';
 const oldTop=$('stats').parentElement,oldBk=$('bk').parentElement,layout=document.querySelector('.layout'),main=document.querySelector('main');
 const views=[
   mk('section','view',$('stats'),mk('div','bar',$('q'),$('flt'),$('add')),$('today'),layout),
   mk('section','view',mk('h2','','Lịch hẹn'),ap),
+  mk('section','view',mk('h2','','Chăm sóc sau buổi làm'),cp),
   mk('section','view',mk('h2','','Doanh thu'),mk('div','panel',$('rpb'))),
   mk('section','view',mk('h2','','Cài đặt'),mk('div','panel',mk('p','row',$('price'),$('xls')),mk('p','row',$('bk'),$('rs').parentElement)))
 ];
 const side=mk('nav','side');
 function go(n){
   views.forEach((v,i)=>v.hidden=i!==n);[...side.children].forEach((b,i)=>b.classList.toggle('on',i===n));
-  $('msg').textContent='';if(n===1)appts();if(n===2)$('rev').onclick();window.scrollTo(0,0);
+  $('msg').textContent='';if(n===1)appts();if(n===2)care();if(n===3)$('rev').onclick();window.scrollTo(0,0);
 }
 titles.forEach((t,i)=>{const b=mk('button','',t);b.onclick=()=>go(i);side.append(b)});
 const mins=t=>{const[h,m]=String(t).split(':');return h*60+ +m};
 const dayList=d=>[...all.filter(c=>c.next?.d===d).map(c=>({id:c.id,name:c.name,phone:c.phone,t:c.next.t,note:'',guest:false})),...bookings.filter(b=>b.d===d).map(b=>({...b,guest:true}))].sort((a,b)=>a.t.localeCompare(b.t));
-const clash=(d,t,skip)=>t?dayList(d).filter(x=>x.id!==skip&&x.t&&Math.abs(mins(x.t)-mins(t))<60):[];
+const clash=(d,t,skip)=>t?dayList(d).filter(x=>x.id!==skip&&x.t&&mins(x.t)===mins(t)):[];
 const clashText=l=>'Trùng giờ với '+l.map(x=>x.name+' ('+x.t+')').join(', ');
 const digits=t=>String(t||'').replace(/\D/g,'');
 const cancelled=ph=>cancels.filter(x=>digits(x.phone)===digits(ph)).length;
 let mode='cal';
+const oldOf=ph=>all.find(c=>digits(c.phone)===digits(ph));
+const served=d=>all.map(c=>({c,done:[...packs(c).flatMap(p=>p.log.map((x,n)=>({x,t:p.name+' · buổi '+(n+1)+'/'+p.total,note:p.did?.[n]}))),...(c.visits||[]).map(v=>({x:v.date,t:v.name,note:v.did}))].filter(r=>{const k=day(r.x);return k&&iso(k)===d})})).filter(r=>r.done.length);
+const ago=n=>{const d=new Date();d.setDate(d.getDate()-n);return iso(d)};
+const pending=()=>Array.from({length:14},(_,n)=>ago(n)).flatMap(d=>served(d).filter(r=>!cared.includes('care:'+d+':'+r.c.id)).map(r=>({...r,d})));
+let careDay,careFilter='';
+function care(){
+  const d=careDay||iso(new Date()),list=served(d),is=r=>cared.includes('care:'+d+':'+r.c.id),miss=pending().filter(r=>r.d!==d);
+  const shown=list.filter(r=>!careFilter||(careFilter==='yes')===is(r));
+  cp.innerHTML=`<p class="row between"><input type="date" id="cd" value="${d}" aria-label="Ngày làm"><select id="cf2" aria-label="Lọc"><option value="">Tất cả (${list.length})</option><option value="no" ${careFilter==='no'?'selected':''}>Chưa nhắn (${list.filter(r=>!is(r)).length})</option><option value="yes" ${careFilter==='yes'?'selected':''}>Đã nhắn (${list.filter(is).length})</option></select></p>`+
+  (shown.map(r=>`<div class="care ${is(r)?'ok':''}"><label><input type="checkbox" data-care="care:${d}:${esc(r.c.id)}" ${is(r)?'checked':''}> Đã nhắn</label><div><b>${esc(r.c.name)}</b> <span class="mute">${esc(r.c.phone)}</span>${r.done.map(x=>`<br>${esc(x.t)}${x.note?': '+esc(x.note):''}`).join('')}${r.c.health?`<br><span class="danger">Lưu ý: ${esc(r.c.health)}</span>`:''}<p class="row"><button data-msg="${esc(r.c.id)}">Chép tin hỏi thăm</button><button data-open="${esc(r.c.id)}">Mở hồ sơ</button></p></div></div>`).join('')||'<p class="mute">Không có khách nào trong mục này.</p>')+
+  (miss.length?`<h3 class="danger">Còn sót trong 14 ngày (${miss.length})</h3>`+miss.map(r=>`<p class="row between"><span>${nice(r.d)} · ${esc(r.c.name)} · ${esc(r.c.phone)}</span><button data-go="${r.d}">Xem</button></p>`).join(''):'');
+  $('cd').onchange=e=>{careDay=e.target.value;care()};$('cf2').onchange=e=>{careFilter=e.target.value;care()};
+}
+function badge(){const n=pending().length;side.children[2].textContent='Chăm sóc'+(n?' ('+n+')':'')}
+cp.onchange=async e=>{
+  const id=e.target.dataset.care;if(!id)return;
+  try{
+    if(e.target.checked){must(await sb.from('settings').upsert({id,data:{at:new Date().toISOString()}}));cared.push(id)}
+    else{must(await sb.from('settings').delete().eq('id',id));cared=cared.filter(x=>x!==id)}
+  }catch{fail()}
+  care();badge();
+};
+cp.onclick=async e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.go){careDay=b.dataset.go;careFilter='';return care()}
+  if(b.dataset.open){go(0);sel=b.dataset.open;$('q').value='';$('flt').value='';return render()}
+  const c=all.find(x=>x.id===b.dataset.msg);if(!c)return;
+  const t=`Chào ${c.name}, Délim Skin cảm ơn bạn đã ghé spa. Sau buổi làm da bạn thế nào rồi ạ? Bạn nhớ chăm sóc theo hướng dẫn, có gì khó chịu cứ nhắn mình nhé.`;
+  try{await navigator.clipboard.writeText(t);b.textContent='Đã chép'}catch{ask('Hãy bôi đen và chép tin nhắn',[['t','Tin nhắn','area']],{t},()=>{})}
+};
 function appts(){
   const now=iso(new Date()),d=viewDay||now,[y,m]=d.split('-').map(Number),list=dayList(d);
   const head=`<p class="row between"><span class="row"><button data-b="cal" class="${mode==='cal'?'primary':''}">Lịch tháng</button><button data-b="hx" class="${mode==='hx'?'primary':''}">Đã huỷ (${cancels.length})</button></span><button class="primary" data-b="new">+ Đặt lịch khách mới</button></p>`;
@@ -620,11 +654,15 @@ function appts(){
     ap.innerHTML=head+([...cancels].sort((a,b)=>(b.at||'').localeCompare(a.at||'')).map(x=>`<div class="slot off"><b>${nice(x.d)}<br>${esc(x.t)}</b><span><b>${esc(x.name)}</b> <span class="tag ${cancelled(x.phone)>1?'owe':'end'}">Đã huỷ ${cancelled(x.phone)} lần</span><br><span class="mute">${esc(x.phone)}</span>${x.why?'<br>Lý do: '+esc(x.why):''}</span><span class="row"><button data-b="again" data-k="${esc(x.id)}">Đặt lại</button><button data-b="drop" data-k="${esc(x.id)}" class="danger">${armed===x.id?'Xoá thật?':'Xoá'}</button></span></div>`).join('')||'<p class="mute">Chưa có lịch nào bị huỷ.</p>');return;
   }
   const lead=(new Date(y,m-1,1).getDay()+6)%7,days=new Date(y,m,0).getDate();
-  const cells=Array.from({length:days},(_,i)=>{const k=`${d.slice(0,8)}${String(i+1).padStart(2,'0')}`,l=dayList(k);return `<button data-b="day" data-k="${k}" class="${k===d?'cur':''} ${k===now?'now':''}"><b>${i+1}</b>${l.slice(0,3).map(x=>`<span class="ev ${clash(k,x.t,x.id).length?'bad':x.guest?'guest':''}">${esc(x.t)} <em>${esc(x.name)}</em></span>`).join('')}${l.length>3?`<small>+${l.length-3} lịch</small>`:''}</button>`}).join('');
+  const cells=Array.from({length:days},(_,i)=>{const k=`${d.slice(0,8)}${String(i+1).padStart(2,'0')}`,l=dayList(k);return `<button data-b="day" data-k="${k}" class="${k===d?'cur':''} ${k===now?'now':''}"><b>${i+1}</b>${l.slice(0,3).map(x=>`<span class="ev ${clash(k,x.t,x.id).length?'bad':x.guest&&!oldOf(x.phone)?'guest':''}">${esc(x.t)} <em>${esc(x.name)}</em></span>`).join('')}${l.length>3?`<small>+${l.length-3} lịch</small>`:''}</button>`}).join('');
   ap.innerHTML=head+`<p class="row between"><button data-b="prev" aria-label="Tháng trước">‹</button><b>Tháng ${m}/${y}</b><button data-b="next" aria-label="Tháng sau">›</button></p>
   <div class="cal">${['T2','T3','T4','T5','T6','T7','CN'].map(t=>`<span>${t}</span>`).join('')}${'<i></i>'.repeat(lead)}${cells}</div>
-  <p class="row"><span class="ev">Có hồ sơ</span><span class="ev guest">Chưa có hồ sơ</span><span class="ev bad">Trùng giờ</span></p>
-  <h3>${d===now?'Hôm nay':'Ngày'} ${nice(d)} · ${list.length} lịch</h3>`+(list.map(x=>`<div class="slot ${clash(d,x.t,x.id).length?'bad':x.guest?'guest':'has'}"><b>${esc(x.t||'--:--')}</b><span><b>${esc(x.name)}</b> <span class="tag ${x.guest?'end':''}">${x.guest?'Chưa có hồ sơ':'Có hồ sơ'}</span>${cancelled(x.phone)?` <span class="tag owe">Từng huỷ ${cancelled(x.phone)} lần</span>`:''}<br><span class="mute">${esc(x.phone)}</span>${x.note?'<br>'+esc(x.note):''}</span><span class="row">${x.guest?`<button data-b="make" data-k="${esc(x.id)}">Đã đến, tạo hồ sơ</button>`:`<button data-id="${esc(x.id)}">Mở hồ sơ</button>`}<button data-b="edit" data-k="${esc(x.id)}">Đổi lịch</button><button data-b="cancel" data-k="${esc(x.id)}" class="danger">Huỷ lịch</button></span></div>`).join('')||'<p class="mute">Ngày này chưa có lịch.</p>')+'<p class="mute">Mỗi lịch được tính 60 phút khi kiểm tra trùng.</p>';
+  <p class="row"><span class="ev">Khách cũ</span><span class="ev guest">Khách mới</span><span class="ev bad">Trùng giờ</span></p>
+  <h3>${d===now?'Hôm nay':'Ngày'} ${nice(d)} · ${list.length} lịch</h3>`+(list.map(x=>`<div class="slot ${clash(d,x.t,x.id).length?'bad':x.guest&&!oldOf(x.phone)?'guest':'has'}"><b>${esc(x.t||'--:--')}</b><span><b>${esc(x.name)}</b> <span class="tag ${x.guest&&!oldOf(x.phone)?'new':''}">${!x.guest||oldOf(x.phone)?'Khách cũ':'Khách mới'}</span>${cancelled(x.phone)?` <span class="tag owe">Từng huỷ ${cancelled(x.phone)} lần</span>`:''}<br><span class="mute">${esc(x.phone)}</span>${x.note?'<br>'+esc(x.note):''}</span><span class="row">${x.guest&&!oldOf(x.phone)?`<button data-b="make" data-k="${esc(x.id)}">Đã đến, tạo hồ sơ</button>`:`<button data-id="${esc(x.guest?oldOf(x.phone).id:x.id)}">Mở hồ sơ</button>`}<button data-b="edit" data-k="${esc(x.id)}">Đổi lịch</button><button data-b="cancel" data-k="${esc(x.id)}" class="danger">Huỷ lịch</button></span></div>`).join('')||'<p class="mute">Ngày này chưa có lịch.</p>');
+}
+function hint(){
+  const i=$('fields').querySelector('[name=phone]'),h=document.createElement('p');i.closest('label').after(h);
+  i.oninput=()=>{const c=oldOf(i.value),n=digits(i.value).length;h.className=c?'tag':'tag new';h.textContent=n<9?'':c?'Khách cũ: '+c.name:'Khách mới, chưa có hồ sơ';const nm=$('fields').querySelector('[name=name]');if(c&&!nm.value)nm.value=c.name};i.oninput();
 }
 function cancelAppt(x,d){
   ask('Huỷ lịch của '+x.name,[['why','Lý do huỷ','area']],{},async v=>{
@@ -643,6 +681,7 @@ function book(v0,warn){
     const{name,phone,d,t,note}=v;
     try{must(await sb.from('settings').upsert({id:v0.id||'bk:'+crypto.randomUUID(),data:{name,phone,d,t,note}}));viewDay=d;await reloadNow();appts();$('msg').textContent='Đã lưu lịch hẹn.'+(cancelled(phone)?' Lưu ý: khách này từng huỷ '+cancelled(phone)+' lần.':'')}catch{fail()}
   });
+  hint();
 }
 async function dropBooking(id){try{must(await sb.from('settings').delete().eq('id',id));bookings=bookings.filter(b=>b.id!==id);cancels=cancels.filter(b=>b.id!==id);appts();render()}catch{fail()}}
 ap.onclick=e=>{
@@ -679,13 +718,14 @@ async function load(){
     const set=[];
     for(let from=0;;from+=1000){const part=must(await sb.from('settings').select('*').order('id').range(from,from+999));set.push(...part);if(part.length<1000)break}
     const pick=p=>set.filter(x=>x.id.startsWith(p)).map(x=>({...x.data,id:x.id}));
-    const bk=pick('bk:'),hx=pick('hx:');
+    const bk=pick('bk:'),hx=pick('hx:'),cr=pick('care:').map(x=>x.id).sort();
     const next=rows.map(r=>({...r.data,id:r.id,_rev:r.rev}));
     const need=next.flatMap(c=>allPhotos(c).map(x=>x.id)).filter(id=>!urls[id]);
     for(let i=0;i<need.length;i+=200){for(const x of must(await sb.storage.from('photos').createSignedUrls(need.slice(i,i+200),86400)))if(x.signedUrl)urls[x.path]=x.signedUrl}
     const sv=set.find(x=>x.id==='services')?.data.list||[],info=set.find(x=>x.id==='spa')?.data||{};
-    const changed=need.length||$('add').disabled||JSON.stringify([next,sv,bk,hx])!==JSON.stringify([all,services,bookings,cancels]);
-    all=next;services=sv;spa=info;bookings=bk;cancels=hx;$('add').disabled=false;if(changed){render();if(!ap.closest('section').hidden)appts()}
+    const changed=need.length||$('add').disabled||JSON.stringify([next,sv,bk,hx,cr])!==JSON.stringify([all,services,bookings,cancels,[...cared].sort()]);
+    all=next;services=sv;spa=info;bookings=bk;cancels=hx;cared=cr;$('add').disabled=false;if(changed){render();if(!ap.closest('section').hidden)appts();if(!cp.closest('section').hidden)care()}
+    badge();
   }catch{$('msg').textContent='Không tải được dữ liệu. Kiểm tra mạng và quyền nhân viên.'}
 }
 function connect(){
