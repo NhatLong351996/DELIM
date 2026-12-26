@@ -147,6 +147,10 @@ main{padding-top:68px;padding-bottom:20px}
 .side button,.side button.on{border-top:0;border-bottom:2px solid transparent}.side button.on{border-bottom-color:var(--main)}
 #detail,#appts,#care{scroll-margin-top:70px}
 }
+@media(max-width:760px){
+.side{position:sticky;top:0;bottom:auto;left:auto;right:auto;width:100%;margin:0;z-index:20;background:#fff}
+main{padding-top:12px}
+}
 </style>
 </head>
 <body>
@@ -756,7 +760,7 @@ ap.onclick=e=>{
   });
 };
 $('rev').hidden=true;main.append($('rev'),$('msg'),...views);oldTop.remove();oldBk.remove();$('rp').remove();
-document.body.append(side);go(0);
+document.body.prepend(side);go(0);
 const SB_URL='https://cqxymvumnvqeicjqoeoq.supabase.co',SB_KEY='sb_publishable_2c4nx8BhZ_TkFe_quzhWFQ_LIv_hfTE';
 let sb,timer;
 const cfg=()=>{let c={};try{c=JSON.parse(localStorage.getItem('spa-sb')||'{}')}catch{}return{url:SB_URL||c.url,key:SB_KEY||c.key}};
