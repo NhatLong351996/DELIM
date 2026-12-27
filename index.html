@@ -154,6 +154,7 @@ main{padding-top:12px}
 #stats div{cursor:pointer}#stats div:hover,#stats div:focus-visible{border-color:var(--main);outline:none}#stats small{display:block;font-size:11px;margin-top:2px}
 #list{scroll-margin-top:70px}
 @media(max-width:760px){.side{display:flex;flex-direction:row;justify-content:space-around;gap:2px;height:auto;padding:calc(6px + env(safe-area-inset-top,0px)) 4px 6px;border:0;border-bottom:1px solid var(--line)}}
+.call{display:inline-block;margin-left:6px;padding:5px 16px;border-radius:999px;background:var(--main);color:var(--on);text-decoration:none;font-size:13px;font-weight:700}
 </style>
 </head>
 <body>
@@ -353,6 +354,7 @@ pop.onclick=e=>{
 };
 $('stats').onclick=e=>{const t=e.target.closest('[data-f]');if(t)showList(t.dataset.f)};
 $('stats').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset.f!==undefined){e.preventDefault();showList(e.target.dataset.f)}};
+const call=ph=>`<a class="call" href="tel:${String(ph||'').replace(/[^\d+]/g,'')}" aria-label="Gọi ${esc(ph)}">Gọi</a>`;
 function render(){
   remind();$('rev').disabled=$('add').disabled;
   $('price').disabled=$('add').disabled;
@@ -369,7 +371,7 @@ function render(){
     const due=dayList(iso(new Date()));
     $('detail').innerHTML='<h3>Lịch hẹn hôm nay</h3>'+(due.map(x=>`<p class="row between"><span><b>${esc(x.t)}</b> ${esc(x.name)}</span>${x.guest?'<span class="mute">Chưa có hồ sơ</span>':`<button data-id="${esc(x.id)}">Mở hồ sơ</button>`}</p>`).join('')||'<p class="mute">Hôm nay chưa có lịch hẹn.</p>')+'<p class="mute">Chọn một khách trong danh sách để xem hồ sơ.</p>';return}
   const info=[['Ngày sinh',c.birth],['Địa chỉ',c.addr],['Loại da',c.stype],['Mức độ mụn',c.acne],['Tiền sử dị ứng',c.alg],['Lịch hẹn',c.next&&c.next.t+' ngày '+nice(c.next.d)],['Nhu cầu',c.need],['Tình trạng da / cơ thể',c.skin],['Dị ứng, bệnh lý cần lưu ý',c.health],['Ghi chú tư vấn',c.note]];
-  $('detail').innerHTML=`${alertBar(c)}<div class="row"><span class="code big">${esc(code(c))}</span><div><h2>${esc(c.name)}</h2><div class="mute">${esc(c.phone)}</div><b class="danger">${kinds(c)}${packs(c).length?' · '+state(c):''}</b></div></div>
+  $('detail').innerHTML=`${alertBar(c)}<div class="row"><span class="code big">${esc(code(c))}</span><div><h2>${esc(c.name)}</h2><div class="mute">${esc(c.phone)} ${call(c.phone)}</div><b class="danger">${kinds(c)}${packs(c).length?' · '+state(c):''}</b></div></div>
   <p class="row"><button data-a="edit">Sửa hồ sơ</button><button data-a="appt">Đặt lịch hẹn</button><button data-a="copy">Chép tin nhắc</button><button data-a="del" class="danger">${armed==='del'?'Bấm lần nữa để xoá':'Xoá khách'}</button></p>
   <section class="sec"><h3>Thông tin tư vấn</h3><dl>${info.filter(i=>i[1]).map(i=>`<dt>${i[0]}</dt><dd>${esc(i[1])}</dd>`).join('')||'<dd>Chưa có thông tin.</dd>'}</dl></section>
   <section class="sec">${db&&allPhotos(c).length>1?'<p><button data-a="cmp">So sánh trước / sau</button></p>':''}
@@ -697,7 +699,7 @@ function care(){
   const d=careDay||iso(new Date()),list=served(d),is=r=>cared.includes('care:'+d+':'+r.c.id),miss=pending().filter(r=>r.d!==d);
   const shown=list.filter(r=>!careFilter||(careFilter==='yes')===is(r));
   cp.innerHTML=`<p class="row between"><input type="date" id="cd" value="${d}" aria-label="Ngày làm"><select id="cf2" aria-label="Lọc"><option value="">Tất cả (${list.length})</option><option value="no" ${careFilter==='no'?'selected':''}>Chưa nhắn (${list.filter(r=>!is(r)).length})</option><option value="yes" ${careFilter==='yes'?'selected':''}>Đã nhắn (${list.filter(is).length})</option></select></p>`+
-  (shown.map(r=>`<div class="care ${is(r)?'ok':''}"><label><input type="checkbox" data-care="care:${d}:${esc(r.c.id)}" ${is(r)?'checked':''}> Đã nhắn</label><div><b>${esc(r.c.name)}</b> <span class="mute">${esc(r.c.phone)}</span>${r.done.map(x=>`<br>${esc(x.t)}${x.note?': '+esc(x.note):''}`).join('')}${r.c.health?`<br><span class="danger">Lưu ý: ${esc(r.c.health)}</span>`:''}<p class="row"><button data-msg="${esc(r.c.id)}">Chép tin hỏi thăm</button><button data-open="${esc(r.c.id)}">Mở hồ sơ</button></p></div></div>`).join('')||'<p class="mute">Không có khách nào trong mục này.</p>')+
+  (shown.map(r=>`<div class="care ${is(r)?'ok':''}"><label><input type="checkbox" data-care="care:${d}:${esc(r.c.id)}" ${is(r)?'checked':''}> Đã nhắn</label><div><b>${esc(r.c.name)}</b> <span class="mute">${esc(r.c.phone)}</span> ${call(r.c.phone)}${r.done.map(x=>`<br>${esc(x.t)}${x.note?': '+esc(x.note):''}`).join('')}${r.c.health?`<br><span class="danger">Lưu ý: ${esc(r.c.health)}</span>`:''}<p class="row"><button data-msg="${esc(r.c.id)}">Chép tin hỏi thăm</button><button data-open="${esc(r.c.id)}">Mở hồ sơ</button></p></div></div>`).join('')||'<p class="mute">Không có khách nào trong mục này.</p>')+
   (miss.length?`<h3 class="danger">Còn sót trong 14 ngày (${miss.length})</h3>`+miss.map(r=>`<p class="row between"><span>${nice(r.d)} · ${esc(r.c.name)} · ${esc(r.c.phone)}</span><button data-go="${r.d}">Xem</button></p>`).join(''):'');
   $('cd').onchange=e=>{careDay=e.target.value;care()};$('cf2').onchange=e=>{careFilter=e.target.value;care()};
 }
@@ -722,14 +724,14 @@ function appts(){
   const now=iso(new Date()),d=viewDay||now,[y,m]=d.split('-').map(Number),list=dayList(d);
   const head=`<p class="row between"><span class="row"><button data-b="cal" class="${mode==='cal'?'primary':''}">Lịch tháng</button><button data-b="hx" class="${mode==='hx'?'primary':''}">Đã huỷ (${cancels.length})</button></span><button class="primary" data-b="new">+ Đặt lịch khách mới</button></p>`;
   if(mode==='hx'){
-    ap.innerHTML=head+([...cancels].sort((a,b)=>(b.at||'').localeCompare(a.at||'')).map(x=>`<div class="slot off"><b>${nice(x.d)}<br>${esc(x.t)}</b><span><b>${esc(x.name)}</b> <span class="tag ${cancelled(x.phone)>1?'owe':'end'}">Đã huỷ ${cancelled(x.phone)} lần</span><br><span class="mute">${esc(x.phone)}</span>${x.why?'<br>Lý do: '+esc(x.why):''}</span><span class="row"><button data-b="again" data-k="${esc(x.id)}">Đặt lại</button><button data-b="drop" data-k="${esc(x.id)}" class="danger">${armed===x.id?'Xoá thật?':'Xoá'}</button></span></div>`).join('')||'<p class="mute">Chưa có lịch nào bị huỷ.</p>');return;
+    ap.innerHTML=head+([...cancels].sort((a,b)=>(b.at||'').localeCompare(a.at||'')).map(x=>`<div class="slot off"><b>${nice(x.d)}<br>${esc(x.t)}</b><span><b>${esc(x.name)}</b> <span class="tag ${cancelled(x.phone)>1?'owe':'end'}">Đã huỷ ${cancelled(x.phone)} lần</span><br><span class="mute">${esc(x.phone)}</span> ${call(x.phone)}${x.why?'<br>Lý do: '+esc(x.why):''}</span><span class="row"><button data-b="again" data-k="${esc(x.id)}">Đặt lại</button><button data-b="drop" data-k="${esc(x.id)}" class="danger">${armed===x.id?'Xoá thật?':'Xoá'}</button></span></div>`).join('')||'<p class="mute">Chưa có lịch nào bị huỷ.</p>');return;
   }
   const lead=(new Date(y,m-1,1).getDay()+6)%7,days=new Date(y,m,0).getDate();
   const cells=Array.from({length:days},(_,i)=>{const k=`${d.slice(0,8)}${String(i+1).padStart(2,'0')}`,l=dayList(k);return `<button data-b="day" data-k="${k}" class="${k===d?'cur':''} ${k===now?'now':''}"><b>${i+1}</b>${l.slice(0,3).map(x=>`<span class="ev ${clash(k,x.t,x.id).length?'bad':x.guest&&!oldOf(x.phone)?'guest':''}">${esc(x.t)} <em>${esc(x.name)}</em></span>`).join('')}${l.length>3?`<small>+${l.length-3} lịch</small>`:''}</button>`}).join('');
   ap.innerHTML=head+`<p class="row between"><button data-b="prev" aria-label="Tháng trước">‹</button><b>Tháng ${m}/${y}</b><button data-b="next" aria-label="Tháng sau">›</button></p>
   <div class="cal">${['T2','T3','T4','T5','T6','T7','CN'].map(t=>`<span>${t}</span>`).join('')}${'<i></i>'.repeat(lead)}${cells}</div>
   <p class="row"><span class="ev">Khách cũ</span><span class="ev guest">Khách mới</span><span class="ev bad">Trùng giờ</span></p>
-  <h3>${d===now?'Hôm nay':'Ngày'} ${nice(d)} · ${list.length} lịch</h3>`+(list.map(x=>`<div class="slot ${clash(d,x.t,x.id).length?'bad':x.guest&&!oldOf(x.phone)?'guest':'has'}"><b>${esc(x.t||'--:--')}</b><span><b>${esc(x.name)}</b> <span class="tag ${x.guest&&!oldOf(x.phone)?'new':''}">${!x.guest||oldOf(x.phone)?'Khách cũ':'Khách mới'}</span>${cancelled(x.phone)?` <span class="tag owe">Từng huỷ ${cancelled(x.phone)} lần</span>`:''}<br><span class="mute">${esc(x.phone)}</span>${x.note?'<br>'+esc(x.note):''}</span><span class="row">${x.guest&&!oldOf(x.phone)?`<button data-b="make" data-k="${esc(x.id)}">Đã đến, tạo hồ sơ</button>`:`<button data-id="${esc(x.guest?oldOf(x.phone).id:x.id)}">Mở hồ sơ</button>`}<button data-b="edit" data-k="${esc(x.id)}">Đổi lịch</button><button data-b="cancel" data-k="${esc(x.id)}" class="danger">Huỷ lịch</button></span></div>`).join('')||'<p class="mute">Ngày này chưa có lịch.</p>');
+  <h3>${d===now?'Hôm nay':'Ngày'} ${nice(d)} · ${list.length} lịch</h3>`+(list.map(x=>`<div class="slot ${clash(d,x.t,x.id).length?'bad':x.guest&&!oldOf(x.phone)?'guest':'has'}"><b>${esc(x.t||'--:--')}</b><span><b>${esc(x.name)}</b> <span class="tag ${x.guest&&!oldOf(x.phone)?'new':''}">${!x.guest||oldOf(x.phone)?'Khách cũ':'Khách mới'}</span>${cancelled(x.phone)?` <span class="tag owe">Từng huỷ ${cancelled(x.phone)} lần</span>`:''}<br><span class="mute">${esc(x.phone)}</span> ${call(x.phone)}${x.note?'<br>'+esc(x.note):''}</span><span class="row">${x.guest&&!oldOf(x.phone)?`<button data-b="make" data-k="${esc(x.id)}">Đã đến, tạo hồ sơ</button>`:`<button data-id="${esc(x.guest?oldOf(x.phone).id:x.id)}">Mở hồ sơ</button>`}<button data-b="edit" data-k="${esc(x.id)}">Đổi lịch</button><button data-b="cancel" data-k="${esc(x.id)}" class="danger">Huỷ lịch</button></span></div>`).join('')||'<p class="mute">Ngày này chưa có lịch.</p>');
 }
 function hint(){
   const i=$('fields').querySelector('[name=phone]'),h=document.createElement('p');i.closest('label').after(h);
@@ -819,7 +821,7 @@ function connect(){
 async function reloadNow(){const b=busy;busy=false;await load();busy=b}
 const gate=document.createElement('dialog');
 gate.oncancel=e=>e.preventDefault();
-gate.innerHTML='<form><h3>Délim Skin · Đăng nhập</h3><p class="mute">Phiên bản: danh-sách-3</p><div id="cf"><label>Project URL<input name="url" type="url"></label><label>Publishable (anon) key<input name="key"></label></div><label>Email<input name="email" type="email" required></label><label>Mật khẩu<input name="pw" type="password" required></label><p class="danger" id="ge"></p><button class="primary">Đăng nhập</button></form>';
+gate.innerHTML='<form><h3>Délim Skin · Đăng nhập</h3><p class="mute">Phiên bản: nút-gọi-4</p><div id="cf"><label>Project URL<input name="url" type="url"></label><label>Publishable (anon) key<input name="key"></label></div><label>Email<input name="email" type="email" required></label><label>Mật khẩu<input name="pw" type="password" required></label><p class="danger" id="ge"></p><button class="primary">Đăng nhập</button></form>';
 document.body.append(gate);
 function client(){const c=cfg();if(!sb&&c.url&&c.key)sb=supabase.createClient(c.url,c.key);return sb}
 async function enter(){
@@ -841,7 +843,7 @@ gate.querySelector('form').onsubmit=async e=>{
 };
 const out=document.createElement('button');out.textContent='Đăng xuất';
 out.onclick=async()=>{await sb?.auth.signOut();location.reload()};
-$('bk').closest('.panel').insertAdjacentHTML('beforeend','<p class="mute">Phiên bản: danh-sách-3</p>');
+$('bk').closest('.panel').insertAdjacentHTML('beforeend','<p class="mute">Phiên bản: nút-gọi-4</p>');
 (async()=>{
   $('bk').closest('.panel').append(out);
   const c=cfg();gate.querySelector('#cf').hidden=!!(c.url&&c.key);
