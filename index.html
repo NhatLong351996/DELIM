@@ -179,7 +179,6 @@ main{padding-top:12px}
 <dialog id="rp"><div id="rpb"></div><p><button id="rpx">Đóng</button></p></dialog>
 <dialog id="slipdlg"><canvas id="slip" width="600" height="720" style="width:100%;height:auto"></canvas><p class="row"><button id="pr" class="primary">In phiếu</button><button id="dl">Tải ảnh phiếu</button><button id="sx">Đóng</button></p></dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -399,7 +398,7 @@ async function localPhotos(){
   const run=(mode,fn)=>new Promise((ok,no)=>{const t=idb.transaction('p',mode),r=fn(t.objectStore('p'));t.oncomplete=()=>ok(r.result);t.onerror=t.onabort=no});
   await new Promise((ok,no)=>{const r=idb.transaction('p').objectStore('p').openCursor();r.onsuccess=()=>{const c=r.result;if(!c)return ok();urls[c.key]=URL.createObjectURL(c.value);c.continue()};r.onerror=no});
   assets={
-    upload:async blob=>{const id='a'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);await run('readwrite',o=>o.put(blob,id));urls[id]=URL.createObjectURL(blob);return{id}},
+    upload:async blob=>{const id=crypto.randomUUID()+(blob.type==='image/webp'?'.webp':'.jpg'),b=sb.storage.from('photos');must(await b.upload(id,blob,{contentType:blob.type,cacheControl:'31536000'}));keep(id,must(await b.createSignedUrl(id,WEEK)).signedUrl);await small(id,blob);return{id}},
     delete:async id=>{await run('readwrite',o=>o.delete(id));delete urls[id]}
   };
   db=true;render();
@@ -411,15 +410,15 @@ function allPhotos(c){
 }
 function shots(g,list){
   if(!db)return '';
-  return `<div class="ph">${list.map(x=>`<figure><img src="${esc(src(x.id))}" alt="Ảnh ${esc(x.date)}" loading="lazy" data-a="view">${assets?`<button data-a="delph" data-ph="${esc(x.id)}">${armed===x.id?'Xoá thật?':'Xoá'}</button>`:''}</figure>`).join('')}${assets?`<label class="up" style="align-self:center">+ Ảnh<input type="file" accept="image/*" multiple data-g="${g}"></label>`:''}</div>`;
+  return `<div class="ph">${list.map(x=>`<figure><img src="${esc(urls['thumbs/'+x.id]||src(x.id))}" data-full="${esc(src(x.id))}" alt="Ảnh ${esc(x.date)}" loading="lazy" decoding="async" data-a="view">${assets?`<button data-a="delph" data-ph="${esc(x.id)}">${armed===x.id?'Xoá thật?':'Xoá'}</button>`:''}</figure>`).join('')}${assets?`<label class="up" style="align-self:center">+ Ảnh<input type="file" accept="image/*" multiple data-g="${g}"></label>`:''}</div>`;
 }
 let opened=false;
 $('detail').addEventListener('toggle',e=>{if(e.target.matches('.hist'))opened=e.target.open},true);
-async function shrink(file){
-  const img=await createImageBitmap(file),k=Math.min(1,2400/Math.max(img.width,img.height));
+async function shrink(file,max=2400,q=.9){
+  const img=await createImageBitmap(file),k=Math.min(1,max/Math.max(img.width,img.height));
   const cv=document.createElement('canvas');cv.width=img.width*k;cv.height=img.height*k;
   cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
-  const out=type=>new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(),type,.9));
+  const out=type=>new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(),type,q));
   const w=await out('image/webp');return w.type==='image/webp'?w:out('image/jpeg');
 }
 $('detail').onchange=async e=>{
@@ -532,7 +531,7 @@ $('detail').onclick=async e=>{
     return;
   }
   if(a==='pack')return pack(c);
-  if(a==='view')return zoom(b.src,b.alt);
+  if(a==='view')return zoom(b.dataset.full||b.src,b.alt);
   if(a==='cmp')return compare(allPhotos(c));
   if(a==='delph'){
     const id=b.dataset.ph;
@@ -565,6 +564,7 @@ $('detail').onclick=async e=>{
 
 $('xls').onclick=async()=>{
   try{
+    if(!window.XLSX)await new Promise((ok,no)=>{const t=document.createElement('script');t.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';t.onload=ok;t.onerror=()=>{t.remove();no()};document.head.append(t)});
     const wb=XLSX.utils.book_new();
     const sheet=(name,rows,widths)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=widths.map(wch=>({wch}));XLSX.utils.book_append_sheet(wb,ws,name)};
     const list=[...all].sort((a,b)=>a.name.localeCompare(b.name,'vi'));
@@ -804,22 +804,38 @@ let sb,timer;
 const cfg=()=>{let c={};try{c=JSON.parse(localStorage.getItem('spa-sb')||'{}')}catch{}return{url:SB_URL||c.url,key:SB_KEY||c.key}};
 const secret=k=>{if(k.startsWith('sb_secret_'))return true;try{return JSON.parse(atob(k.split('.')[1])).role==='service_role'}catch{return false}};
 const must=r=>{if(r.error)throw r.error;return r.data};
+const WEEK=604800;
+let cache={},signing=false;
+try{cache=JSON.parse(localStorage.getItem('spa-url')||'{}')}catch{}
+for(const[k,v]of Object.entries(cache))if(v.e>Date.now()+864e5)urls[k]=v.u;else delete cache[k];
+function keep(id,u){urls[id]=u;cache[id]={u,e:Date.now()+WEEK*1000};try{localStorage.setItem('spa-url',JSON.stringify(cache))}catch{}}
+async function sign(){
+  if(signing)return;signing=true;
+  try{
+    const need=photoIds().flatMap(id=>[id,'thumbs/'+id]).filter(id=>!urls[id]&&!(id in missing));let got=0;
+    for(let i=0;i<need.length;i+=200){
+      const part=need.slice(i,i+200);
+      for(const x of must(await sb.storage.from('photos').createSignedUrls(part,WEEK)))if(x.signedUrl){keep(x.path,x.signedUrl);got++}
+      part.forEach(id=>{if(!urls[id])missing[id]=1});
+    }
+    if(got&&!busy&&!$('dlg').open)render();
+  }catch{}
+  signing=false;
+}
+const missing={};
+const small=async(id,blob)=>{try{const t=await shrink(blob,360,.75);must(await sb.storage.from('photos').upload('thumbs/'+id,t,{contentType:t.type,cacheControl:'31536000'}));keep('thumbs/'+id,must(await sb.storage.from('photos').createSignedUrl('thumbs/'+id,WEEK)).signedUrl);return true}catch{return false}};
 async function load(){
   if(busy||$('dlg').open)return;
   try{
-    const rows=[];
-    for(let from=0;;from+=1000){const part=must(await sb.from('customers').select('*').order('id').range(from,from+999));rows.push(...part);if(part.length<1000)break}
-    const set=[];
-    for(let from=0;;from+=1000){const part=must(await sb.from('settings').select('*').order('id').range(from,from+999));set.push(...part);if(part.length<1000)break}
+    const pages=async t=>{const out=[];for(let from=0;;from+=1000){const part=must(await sb.from(t).select('*').order('id').range(from,from+999));out.push(...part);if(part.length<1000)return out}};
+    const[rows,set]=await Promise.all([pages('customers'),pages('settings')]);
     const pick=p=>set.filter(x=>x.id.startsWith(p)).map(x=>({...x.data,id:x.id}));
     const bk=pick('bk:'),hx=pick('hx:'),cr=pick('care:').map(x=>x.id).sort();
     const next=rows.map(r=>({...r.data,id:r.id,_rev:r.rev}));
-    const need=next.flatMap(c=>allPhotos(c).map(x=>x.id)).filter(id=>!urls[id]);
-    for(let i=0;i<need.length;i+=200){for(const x of must(await sb.storage.from('photos').createSignedUrls(need.slice(i,i+200),86400)))if(x.signedUrl)urls[x.path]=x.signedUrl}
     const sv=set.find(x=>x.id==='services')?.data.list||[],info=set.find(x=>x.id==='spa')?.data||{};
-    const changed=need.length||$('add').disabled||JSON.stringify([next,sv,bk,hx,cr])!==JSON.stringify([all,services,bookings,cancels,[...cared].sort()]);
+    const changed=$('add').disabled||JSON.stringify([next,sv,bk,hx,cr])!==JSON.stringify([all,services,bookings,cancels,[...cared].sort()]);
     all=next;services=sv;spa=info;bookings=bk;cancels=hx;cared=cr;$('add').disabled=false;if(changed){render();if(!ap.closest('section').hidden)appts();if(!cp.closest('section').hidden)care();if($('rpb')&&!$('rpb').closest('section').hidden)$('rev').onclick()}
-    badge();
+    badge();sign();
   }catch{$('msg').textContent='Không tải được dữ liệu. Kiểm tra mạng và quyền nhân viên.'}
 }
 function connect(){
@@ -835,14 +851,14 @@ function connect(){
   remove=async id=>{try{const d=must(await sb.from('customers').delete().eq('id',id).select('id'));if(!d.length)throw 0;all=all.filter(x=>x.id!==id);sel=null;render();return true}catch{fail();return false}};
   db={doc:path=>({set:async v=>{must(await sb.from('settings').upsert({id:path.split('/')[1],data:v}))}})};
   assets={
-    upload:async blob=>{const id=crypto.randomUUID()+(blob.type==='image/webp'?'.webp':'.jpg'),b=sb.storage.from('photos');must(await b.upload(id,blob,{contentType:blob.type}));urls[id]=must(await b.createSignedUrl(id,86400)).signedUrl;return{id}},
-    delete:async id=>{must(await sb.storage.from('photos').remove([id]));delete urls[id]}
+    upload:async blob=>{const id=crypto.randomUUID()+(blob.type==='image/webp'?'.webp':'.jpg'),b=sb.storage.from('photos');must(await b.upload(id,blob,{contentType:blob.type,cacheControl:'31536000'}));keep(id,must(await b.createSignedUrl(id,WEEK)).signedUrl);await small(id,blob);return{id}},
+    delete:async id=>{must(await sb.storage.from('photos').remove([id,'thumbs/'+id]));delete urls[id];delete urls['thumbs/'+id]}
   };
 }
 async function reloadNow(){const b=busy;busy=false;await load();busy=b}
 const gate=document.createElement('dialog');
 gate.oncancel=e=>e.preventDefault();
-gate.innerHTML='<form><h3>Délim Skin · Đăng nhập</h3><p class="mute">Phiên bản: tiện-ích-5</p><div id="cf"><label>Project URL<input name="url" type="url"></label><label>Publishable (anon) key<input name="key"></label></div><label>Email<input name="email" type="email" required></label><label>Mật khẩu<input name="pw" type="password" required></label><p class="danger" id="ge"></p><button class="primary">Đăng nhập</button></form>';
+gate.innerHTML='<form><h3>Délim Skin · Đăng nhập</h3><p class="mute">Phiên bản: tải-nhanh-6</p><div id="cf"><label>Project URL<input name="url" type="url"></label><label>Publishable (anon) key<input name="key"></label></div><label>Email<input name="email" type="email" required></label><label>Mật khẩu<input name="pw" type="password" required></label><p class="danger" id="ge"></p><button class="primary">Đăng nhập</button></form>';
 document.body.append(gate);
 function client(){const c=cfg();if(!sb&&c.url&&c.key)sb=supabase.createClient(c.url,c.key);return sb}
 async function enter(){
@@ -863,10 +879,14 @@ gate.querySelector('form').onsubmit=async e=>{
   }catch(x){const m=String(x?.message||x);err(/invalid login/i.test(m)?'Sai email hoặc mật khẩu.':/not confirmed/i.test(m)?'Email chưa được xác nhận. Hãy tạo lại tài khoản và tick Auto Confirm User.':/is_staff/i.test(m)?'Chưa chạy file supabase.sql trong SQL Editor.':/fetch/i.test(m)?'Không kết nối được Supabase. Kiểm tra mạng và xem project có bị tạm dừng không.':'Không đăng nhập được: '+m);sb=null}
 };
 const out=document.createElement('button');out.textContent='Đăng xuất';
-out.onclick=async()=>{await sb?.auth.signOut();location.reload()};
-$('bk').closest('.panel').insertAdjacentHTML('beforeend','<p class="mute">Phiên bản: tiện-ích-5</p>');
+out.onclick=async()=>{await sb?.auth.signOut();localStorage.removeItem('spa-url');location.reload()};
+$('bk').closest('.panel').insertAdjacentHTML('beforeend','<p class="mute">Phiên bản: tải-nhanh-6</p>');
 (async()=>{
-  $('bk').closest('.panel').append(out);
+  const th=document.createElement('button');th.textContent='Tăng tốc ảnh cũ';
+  th.onclick=async()=>{th.disabled=true;await sign();const ids=photoIds().filter(id=>!urls['thumbs/'+id]);let ok=0,n=0;
+    for(const id of ids){$('msg').textContent=`Đang xử lý ảnh ${++n}/${ids.length}…`;try{const blob=must(await sb.storage.from('photos').download(id));if(await small(id,blob)){delete missing['thumbs/'+id];ok++}}catch{}}
+    th.disabled=false;render();$('msg').textContent=`Đã tạo ảnh thu nhỏ cho ${ok}/${ids.length} ảnh.`};
+  $('bk').closest('.panel').append(th,out);
   const c=cfg();gate.querySelector('#cf').hidden=!!(c.url&&c.key);
   try{if(client()&&(await sb.auth.getSession()).data.session){await enter();return}}catch{}
   gate.showModal();
