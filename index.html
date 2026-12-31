@@ -5,7 +5,9 @@
 <title>Délim Skin - Sổ khách hàng</title>
 <meta name="claude:search" content="Sổ quản lý khách hàng cho spa. Tìm khách theo mã 3 số cuối điện thoại, ghi chú tư vấn, theo dõi gói điều trị, số buổi, giá tiền và công nợ. Giao diện trắng hồng nền cánh hoa với logo Délim Skin.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Forum&family=Be+Vietnam+Pro:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://cqxymvumnvqeicjqoeoq.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Forum&family=Be+Vietnam+Pro:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root{--bg:#fff;--card:#fff;--ink:#141414;--mute:#6b6b6b;--line:#e4e2df;--main:#141414;--on:#fff;--rose:#a23f55;--soft:#f3f1ee;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
 *{box-sizing:border-box}
@@ -531,7 +533,8 @@ $('detail').onclick=async e=>{
     return;
   }
   if(a==='pack')return pack(c);
-  if(a==='view')return zoom(b.dataset.full||b.src,b.alt);
+  if(a==='view'){const thumb=b.src,full=b.dataset.full;zoom(thumb,b.alt);
+    if(full&&full!==thumb){const big=new Image();$('msg').textContent='Đang tải ảnh nét…';big.onload=()=>{if($('zi').src===thumb)$('zi').src=full;$('msg').textContent=''};big.src=full}return}
   if(a==='cmp')return compare(allPhotos(c));
   if(a==='delph'){
     const id=b.dataset.ph;
@@ -819,10 +822,16 @@ async function sign(){
       part.forEach(id=>{if(!urls[id])missing[id]=1});
     }
     if(got&&!busy&&!$('dlg').open)render();
+    warm();
   }catch{}
   signing=false;
 }
-const missing={};
+const missing={},warmed=new Set();
+function warm(){
+  const list=photoIds().map(id=>urls['thumbs/'+id]).filter(u=>u&&!warmed.has(u)).slice(-60);
+  const next=()=>{const u=list.pop();if(!u)return;warmed.add(u);const i=new Image();i.onload=i.onerror=next;i.src=u};
+  next();next();next();
+}
 const small=async(id,blob)=>{try{const t=await shrink(blob,360,.75);must(await sb.storage.from('photos').upload('thumbs/'+id,t,{contentType:t.type,cacheControl:'31536000'}));keep('thumbs/'+id,must(await sb.storage.from('photos').createSignedUrl('thumbs/'+id,WEEK)).signedUrl);return true}catch{return false}};
 async function load(){
   if(busy||$('dlg').open)return;
@@ -858,7 +867,7 @@ function connect(){
 async function reloadNow(){const b=busy;busy=false;await load();busy=b}
 const gate=document.createElement('dialog');
 gate.oncancel=e=>e.preventDefault();
-gate.innerHTML='<form><h3>Délim Skin · Đăng nhập</h3><p class="mute">Phiên bản: tải-nhanh-6</p><div id="cf"><label>Project URL<input name="url" type="url"></label><label>Publishable (anon) key<input name="key"></label></div><label>Email<input name="email" type="email" required></label><label>Mật khẩu<input name="pw" type="password" required></label><p class="danger" id="ge"></p><button class="primary">Đăng nhập</button></form>';
+gate.innerHTML='<form><h3>Délim Skin · Đăng nhập</h3><p class="mute">Phiên bản: tải-nhanh-7</p><div id="cf"><label>Project URL<input name="url" type="url"></label><label>Publishable (anon) key<input name="key"></label></div><label>Email<input name="email" type="email" required></label><label>Mật khẩu<input name="pw" type="password" required></label><p class="danger" id="ge"></p><button class="primary">Đăng nhập</button></form>';
 document.body.append(gate);
 function client(){const c=cfg();if(!sb&&c.url&&c.key)sb=supabase.createClient(c.url,c.key);return sb}
 async function enter(){
@@ -880,7 +889,7 @@ gate.querySelector('form').onsubmit=async e=>{
 };
 const out=document.createElement('button');out.textContent='Đăng xuất';
 out.onclick=async()=>{await sb?.auth.signOut();localStorage.removeItem('spa-url');location.reload()};
-$('bk').closest('.panel').insertAdjacentHTML('beforeend','<p class="mute">Phiên bản: tải-nhanh-6</p>');
+$('bk').closest('.panel').insertAdjacentHTML('beforeend','<p class="mute">Phiên bản: tải-nhanh-7</p>');
 (async()=>{
   const th=document.createElement('button');th.textContent='Tăng tốc ảnh cũ';
   th.onclick=async()=>{th.disabled=true;await sign();const ids=photoIds().filter(id=>!urls['thumbs/'+id]);let ok=0,n=0;
